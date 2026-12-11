@@ -150,9 +150,16 @@ fn cli_uses_musterbook_home_and_musterbook_cache_and_ignores_old_variables() {
     );
     let cache_path = Path::new(v["cache"].as_str().unwrap());
     assert!(
-        cache_path.starts_with(d.path().join("xdg").join("Musterbook")),
-        "{v}"
+        !cache_path.starts_with(d.path().join("old-cache")),
+        "ALMANAC_CACHE must be ignored: {v}"
     );
+    // macOS uses ~/Library/Caches and does not read XDG_CACHE_HOME. Linux does.
+    let cache_base = if cfg!(target_os = "macos") {
+        d.path().join("Library/Caches/Musterbook")
+    } else {
+        d.path().join("xdg/Musterbook")
+    };
+    assert!(cache_path.starts_with(&cache_base), "{v}");
     assert!(
         !d.path().join("Musterbook").exists(),
         "paths does not create anything"
