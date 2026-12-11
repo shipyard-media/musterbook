@@ -13,4 +13,4 @@ reviewer: alex
 # Tidy the Almanac fixtures
 - [x] Lay the fixtures out like an Almanac root <!-- step:s1 -->
 - [x] Add one memory of every kind <!-- step:s2 -->
-- [ ] Ask Steve to check the Quick Look table
+- [ ] Ask the reviewer to check the Quick Look table
