@@ -9,14 +9,18 @@ use std::io::{BufRead, IsTerminal, Write};
 use std::path::PathBuf;
 
 #[derive(Args, Debug)]
-#[command(args_conflicts_with_subcommands = true, subcommand_negates_reqs = true, after_help = "\
+#[command(
+    args_conflicts_with_subcommands = true,
+    subcommand_negates_reqs = true,
+    after_help = "\
 Adapters: claude-code, agents-md, cursor, mem0 (also generic JSON/JSONL), markdown (also Basic Memory, Obsidian, pasted lists).
 `almanac import adapters` lists them with the inputs they accept.
 
 Review first, apply second:
   almanac import claude-code ~/.claude        stage a plan and print the diff (writes nothing to your memory)
   almanac import apply                        write the NEW items of the latest plan
-  almanac import apply --only c-1a2b3c4d --resolve replace")]
+  almanac import apply --only c-1a2b3c4d --resolve replace"
+)]
 pub struct ImportArgs {
     /// Source adapter (see `almanac import adapters`)
     #[arg(required = true)]
@@ -87,7 +91,14 @@ pub fn run(store: &Store, a: ImportArgs) -> Result<i32> {
     match a.sub {
         Some(ImportSub::Adapters) => {
             for x in ADAPTERS {
-                println!("{:12} {}\n{:12} input: {}   aliases: {}", x.name, x.summary, "", x.input, x.aliases.join(", "));
+                println!(
+                    "{:12} {}\n{:12} input: {}   aliases: {}",
+                    x.name,
+                    x.summary,
+                    "",
+                    x.input,
+                    x.aliases.join(", ")
+                );
             }
         }
         Some(ImportSub::List) => {
@@ -97,7 +108,14 @@ pub fn run(store: &Store, a: ImportArgs) -> Result<i32> {
             }
             for (id, _) in plans {
                 if let Ok(p) = load_plan(store, Some(&id)) {
-                    println!("{id}  {}  {} item(s), {} applied  ({} <- {})", p.made_at, p.items.len(), p.applied.len(), p.adapter, p.input);
+                    println!(
+                        "{id}  {}  {} item(s), {} applied  ({} <- {})",
+                        p.made_at,
+                        p.items.len(),
+                        p.applied.len(),
+                        p.adapter,
+                        p.input
+                    );
                 }
             }
         }
@@ -120,7 +138,14 @@ pub fn run(store: &Store, a: ImportArgs) -> Result<i32> {
                 print!("{}", render_text(&p, a.full));
             }
         }
-        Some(ImportSub::Apply { plan, only, resolve, yes, dry_run, json }) => {
+        Some(ImportSub::Apply {
+            plan,
+            only,
+            resolve,
+            yes,
+            dry_run,
+            json,
+        }) => {
             let p = load_plan(store, plan.as_deref())?;
             let opts = ApplyOpts {
                 only: if only.is_empty() { None } else { Some(only) },
@@ -132,7 +157,14 @@ pub fn run(store: &Store, a: ImportArgs) -> Result<i32> {
             };
             if !dry_run {
                 // preview what will be written, then ask a person
-                let want = apply(store, Some(&p.id), &ApplyOpts { dry_run: true, ..opts.clone() })?;
+                let want = apply(
+                    store,
+                    Some(&p.id),
+                    &ApplyOpts {
+                        dry_run: true,
+                        ..opts.clone()
+                    },
+                )?;
                 if want.written.is_empty() {
                     println!("nothing to apply ({} skipped)", want.skipped.len());
                     for (id, why) in &want.skipped {
@@ -142,9 +174,17 @@ pub fn run(store: &Store, a: ImportArgs) -> Result<i32> {
                 }
                 if !yes {
                     if !std::io::stdin().is_terminal() {
-                        return Err(Error::Invalid("apply needs a person: pass --yes, or run it in a terminal to confirm".into()));
+                        return Err(Error::Invalid(
+                            "apply needs a person: pass --yes, or run it in a terminal to confirm"
+                                .into(),
+                        ));
                     }
-                    println!("about to write {} memor{} to {}:", want.written.len(), if want.written.len() == 1 { "y" } else { "ies" }, store.root.display());
+                    println!(
+                        "about to write {} memor{} to {}:",
+                        want.written.len(),
+                        if want.written.len() == 1 { "y" } else { "ies" },
+                        store.root.display()
+                    );
                     for w in &want.written {
                         println!("  {}  {}", w.item, w.path);
                     }
@@ -163,7 +203,12 @@ pub fn run(store: &Store, a: ImportArgs) -> Result<i32> {
                 println!("{}", serde_json::to_string_pretty(&r)?);
             } else {
                 for w in &r.written {
-                    println!("{} {}  {}", if r.dry_run { "would write" } else { "wrote" }, w.item, w.path);
+                    println!(
+                        "{} {}  {}",
+                        if r.dry_run { "would write" } else { "wrote" },
+                        w.item,
+                        w.path
+                    );
                 }
                 for (id, why) in &r.skipped {
                     println!("skipped {id}: {why}");
@@ -171,7 +216,12 @@ pub fn run(store: &Store, a: ImportArgs) -> Result<i32> {
                 for (id, why) in &r.failed {
                     println!("failed  {id}: {why}");
                 }
-                println!("{} written, {} skipped, {} failed", r.written.len(), r.skipped.len(), r.failed.len());
+                println!(
+                    "{} written, {} skipped, {} failed",
+                    r.written.len(),
+                    r.skipped.len(),
+                    r.failed.len()
+                );
             }
             if !r.failed.is_empty() {
                 return Ok(1);
@@ -180,7 +230,15 @@ pub fn run(store: &Store, a: ImportArgs) -> Result<i32> {
         None => {
             let adapter = a.adapter.expect("clap requires adapter");
             let path = a.path.expect("clap requires path");
-            let plan = preview(store, &adapter, &path, &ParseOpts { split: a.split, ..Default::default() })?;
+            let plan = preview(
+                store,
+                &adapter,
+                &path,
+                &ParseOpts {
+                    split: a.split,
+                    ..Default::default()
+                },
+            )?;
             if a.json {
                 println!("{}", serde_json::to_string_pretty(&json!({"plan": plan}))?);
             } else {

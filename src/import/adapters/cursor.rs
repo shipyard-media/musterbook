@@ -10,7 +10,9 @@ pub fn parse(path: &Path) -> Result<Parsed> {
         vec![path.to_path_buf()]
     } else {
         let mut v = walk(path, 6, &|p, n| {
-            n == ".cursorrules" || (n.ends_with(".mdc") && p.to_string_lossy().replace('\\', "/").contains("rules/"))
+            n == ".cursorrules"
+                || (n.ends_with(".mdc")
+                    && p.to_string_lossy().replace('\\', "/").contains("rules/"))
         });
         if v.is_empty() {
             // a bare folder of .mdc files
@@ -19,12 +21,28 @@ pub fn parse(path: &Path) -> Result<Parsed> {
         v
     };
     if files.is_empty() {
-        out.skipped.push(Skip { origin: path.display().to_string(), reason: "no .cursor/rules/*.mdc or .cursorrules found".into() });
+        out.skipped.push(Skip {
+            origin: path.display().to_string(),
+            reason: "no .cursor/rules/*.mdc or .cursorrules found".into(),
+        });
     }
     for f in files {
-        let name = f.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+        let name = f
+            .file_name()
+            .map(|n| n.to_string_lossy().to_string())
+            .unwrap_or_default();
         if name == ".cursorrules" {
-            merge(&mut out, instruction_candidates("cursor", path, &f, "project", &["cursor", "legacy-rules"], None)?);
+            merge(
+                &mut out,
+                instruction_candidates(
+                    "cursor",
+                    path,
+                    &f,
+                    "project",
+                    &["cursor", "legacy-rules"],
+                    None,
+                )?,
+            );
         } else {
             merge(&mut out, rule(path, &f)?);
         }
@@ -42,7 +60,10 @@ fn lenient(raw: &str) -> Vec<(String, String)> {
             if k.is_empty() || k.contains(' ') || l.starts_with(' ') {
                 return None;
             }
-            Some((k.to_string(), v.trim().trim_matches(['"', '\'']).to_string()))
+            Some((
+                k.to_string(),
+                v.trim().trim_matches(['"', '\'']).to_string(),
+            ))
         })
         .collect()
 }
@@ -56,14 +77,24 @@ fn rule(root: &Path, file: &Path) -> Result<Parsed> {
         Err(_) => (None, text.clone()),
     };
     let kv = raw.as_deref().map(lenient).unwrap_or_default();
-    let get = |k: &str| kv.iter().find(|(a, _)| a == k).map(|(_, v)| v.clone()).filter(|v| !v.is_empty());
-    let stem = file.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
+    let get = |k: &str| {
+        kv.iter()
+            .find(|(a, _)| a == k)
+            .map(|(_, v)| v.clone())
+            .filter(|v| !v.is_empty())
+    };
+    let stem = file
+        .file_stem()
+        .map(|s| s.to_string_lossy().to_string())
+        .unwrap_or_default();
     let heading = doc::first_h1(&body).unwrap_or_else(|| humanize(&stem));
     let mut head = String::new();
     if let Some(d) = get("description") {
         head.push_str(&format!("_{d}_\n\n"));
     }
-    let always = get("alwaysApply").map(|v| v.eq_ignore_ascii_case("true")).unwrap_or(false);
+    let always = get("alwaysApply")
+        .map(|v| v.eq_ignore_ascii_case("true"))
+        .unwrap_or(false);
     if always {
         head.push_str("Always applied.\n\n");
     } else if let Some(g) = get("globs") {

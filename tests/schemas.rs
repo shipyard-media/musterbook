@@ -7,7 +7,9 @@ use std::path::Path;
 fn fm_of(path: &Path) -> Result<serde_json::Value, String> {
     let text = fs::read_to_string(path).unwrap();
     let p = doc::parse(&text);
-    if let Some(e) = p.error { return Err(e); }
+    if let Some(e) = p.error {
+        return Err(e);
+    }
     p.fm.ok_or_else(|| "no front matter".to_string())
 }
 
@@ -23,18 +25,31 @@ fn ty_of_path(rel: &str) -> DocType {
 }
 
 fn ty_of(name: &str) -> DocType {
-    if name.starts_with("memory") { DocType::Memory }
-    else if name == "SKILL.md" || name.starts_with("skill") { DocType::Skill }
-    else if name.starts_with("routine") { DocType::Routine }
-    else { DocType::Plan }
+    if name.starts_with("memory") {
+        DocType::Memory
+    } else if name == "SKILL.md" || name.starts_with("skill") {
+        DocType::Skill
+    } else if name.starts_with("routine") {
+        DocType::Routine
+    } else {
+        DocType::Plan
+    }
 }
 
 #[test]
 fn valid_fixtures_validate() {
     let mut n = 0;
     for e in walk("fixtures/valid") {
-        if e.to_str().unwrap().contains("/resources/") || e.to_str().unwrap().contains("/scripts/") { continue; } // skill resources, not documents
-        let rel = e.strip_prefix("fixtures/valid").unwrap().to_str().unwrap().to_string();
+        if e.to_str().unwrap().contains("/resources/") || e.to_str().unwrap().contains("/scripts/")
+        {
+            continue;
+        } // skill resources, not documents
+        let rel = e
+            .strip_prefix("fixtures/valid")
+            .unwrap()
+            .to_str()
+            .unwrap()
+            .to_string();
         let fm = fm_of(&e).unwrap_or_else(|er| panic!("{e:?}: {er}"));
         let errs = schema::validate(ty_of_path(&rel), &fm);
         assert!(errs.is_empty(), "{e:?}: {errs:?}");
@@ -73,18 +88,28 @@ const SKIPPER_COPIES: [&str; 2] = ["common.schema.json", "plan.schema.json"];
 #[test]
 fn copied_skipper_schemas_match_originals() {
     let base = Path::new(SKIPPER_SCHEMAS);
-    if !base.exists() { eprintln!("skipper repo not present, skipping"); return; }
+    if !base.exists() {
+        eprintln!("skipper repo not present, skipping");
+        return;
+    }
     for f in SKIPPER_COPIES {
         let src = base.join(f);
-        assert!(src.exists(), "{f} is missing from {SKIPPER_SCHEMAS}; did Skipper rename it?");
+        assert!(
+            src.exists(),
+            "{f} is missing from {SKIPPER_SCHEMAS}; did Skipper rename it?"
+        );
         let a = fs::read_to_string(&src).unwrap();
-        let b = fs::read_to_string(Path::new("schemas/contract").join(f)).unwrap_or_else(|_| panic!("schemas/contract/{f} missing"));
+        let b = fs::read_to_string(Path::new("schemas/contract").join(f))
+            .unwrap_or_else(|_| panic!("schemas/contract/{f} missing"));
         assert_eq!(a, b, "{f} drifted from Skipper's copy; re-copy it");
     }
 }
 
 fn id_of(text: &str) -> String {
-    serde_json::from_str::<serde_json::Value>(text).unwrap()["$id"].as_str().unwrap().to_string()
+    serde_json::from_str::<serde_json::Value>(text).unwrap()["$id"]
+        .as_str()
+        .unwrap()
+        .to_string()
 }
 
 /// Our own schemas use the neutral urn:almanac:schema:1:<name> ids and never mention another product.
@@ -97,7 +122,10 @@ fn own_schema_ids_are_neutral() {
         ("routine-frontmatter", schema::ROUTINE),
     ] {
         assert_eq!(id_of(text), format!("urn:almanac:schema:1:{name}"));
-        assert!(!text.to_lowercase().contains("shipyard"), "{name} mentions shipyard");
+        assert!(
+            !text.to_lowercase().contains("shipyard"),
+            "{name} mentions shipyard"
+        );
     }
     // every $ref in our schemas resolves: validation of a good document succeeds
     let fm = fm_of(Path::new("fixtures/valid/memory/preferences.md")).unwrap();
@@ -109,7 +137,10 @@ fn own_schema_ids_are_neutral() {
 #[test]
 fn skipper_plan_fixtures_conform() {
     let base = Path::new("/workspace/skipper/contract/fixtures/plan");
-    if !base.exists() { eprintln!("skipper fixtures not present, skipping"); return; }
+    if !base.exists() {
+        eprintln!("skipper fixtures not present, skipping");
+        return;
+    }
     for e in walk(base.join("valid").to_str().unwrap()) {
         let fm = fm_of(&e).unwrap_or_else(|er| panic!("{e:?}: {er}"));
         let errs = schema::validate(DocType::Plan, &fm);
@@ -119,7 +150,10 @@ fn skipper_plan_fixtures_conform() {
         let body = doc::parse(&fs::read_to_string(&e).unwrap()).body;
         let bad = match fm_of(&e) {
             Err(_) => true,
-            Ok(fm) => !schema::validate(DocType::Plan, &fm).is_empty() || !doc::duplicate_step_ids(&body).is_empty(),
+            Ok(fm) => {
+                !schema::validate(DocType::Plan, &fm).is_empty()
+                    || !doc::duplicate_step_ids(&body).is_empty()
+            }
         };
         assert!(bad, "{e:?} should be rejected");
     }
@@ -127,9 +161,15 @@ fn skipper_plan_fixtures_conform() {
 
 #[test]
 fn shared_secret_cases() {
-    let v: serde_json::Value = serde_json::from_str(&fs::read_to_string("fixtures/secrets/cases.json").unwrap()).unwrap();
+    let v: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string("fixtures/secrets/cases.json").unwrap()).unwrap();
     for c in v["cases"].as_array().unwrap() {
-        let text: String = c["parts"].as_array().unwrap().iter().map(|p| p.as_str().unwrap()).collect();
+        let text: String = c["parts"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|p| p.as_str().unwrap())
+            .collect();
         let flagged = !redact::scan("body", &text).is_empty();
         assert_eq!(flagged, c["flag"].as_bool().unwrap(), "case {}", c["name"]);
         // findings must never echo the secret
@@ -146,7 +186,11 @@ fn walk(dir: &str) -> Vec<std::path::PathBuf> {
         es.sort_by_key(|e| e.path());
         for e in es {
             let p = e.path();
-            if p.is_dir() { rec(&p, out) } else if p.extension().map(|x| x == "md").unwrap_or(false) { out.push(p) }
+            if p.is_dir() {
+                rec(&p, out)
+            } else if p.extension().map(|x| x == "md").unwrap_or(false) {
+                out.push(p)
+            }
         }
     }
     rec(Path::new(dir), &mut out);
@@ -158,7 +202,9 @@ fn walk(dir: &str) -> Vec<std::path::PathBuf> {
 fn doc_with_close(filler: usize, close: &str) -> String {
     // line 1 is `---`, line 2 is `schema: 1`, then filler lines, the terminator is line filler+3
     let mut s = String::from("---\nschema: 1\n");
-    for _ in 0..filler { s.push_str("# filler\n"); }
+    for _ in 0..filler {
+        s.push_str("# filler\n");
+    }
     s.push_str(close);
     s.push_str("\nbody text\n");
     s
@@ -217,5 +263,8 @@ fn extra_root_plan_fixtures_validate() {
         n += 1;
     }
     assert_eq!(n, 2);
-    assert!(!Path::new("fixtures/valid/plans").exists(), "plans/ is not part of the Almanac root fixtures");
+    assert!(
+        !Path::new("fixtures/valid/plans").exists(),
+        "plans/ is not part of the Almanac root fixtures"
+    );
 }

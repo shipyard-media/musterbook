@@ -1,0 +1,40 @@
+# Changelog
+
+All notable changes to Almanac are recorded here. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
+[Semantic Versioning](https://semver.org/).
+
+## [Unreleased]
+
+### Changed
+
+- Secret tripwire allows the exact tokens `exeat-egress-anthropic-placeholder`,
+  `exeat-egress-openai-placeholder` and `exeat-egress-xai-placeholder`. A longer
+  token, or a real key on the same line, is still refused. `exeat-placeholder-*`
+  stays allowed.
+
+## [0.1.0] - 2026-12-11
+
+First release.
+
+### Added
+
+- Markdown store for memory, skills and routines under `~/Almanac` (`ALMANAC_HOME` or `--root`
+  override it), with flat front matter and JSON Schema validation.
+- Atomic writes (temp file, fsync, rename, directory fsync), create-only by default, with
+  hash compare-and-swap so a concurrent edit fails with a conflict instead of being overwritten.
+- Rebuildable SQLite FTS5 index in the user cache folder (`~/Library/Caches/Almanac` on macOS,
+  `~/.cache/Almanac` on Linux), kept fresh by a file watcher (FSEvents on macOS, inotify on
+  Linux, 1 s polling as a fallback).
+- Read-only extra roots for plan folders, from `<root>/.almanac.toml` or `ALMANAC_EXTRA_ROOTS`.
+- Secret tripwire that refuses writes that look like keys or tokens; `op://` references are allowed.
+- `almanac doctor` to check schemas, duplicates, orphans and secrets.
+- stdio MCP server with memory search, read, write, append, skills, routines and import preview.
+- Import with preview and apply for Claude Code, AGENTS.md (Codex), Cursor, mem0 and plain
+  Markdown exports.
+- Bundled agent skill and `almanac skill install` for Claude Code, Codex, Cursor and Grok Build.
+- `almanac sync`, which keeps one set of rules in sync across Claude Code, Codex, Cursor and
+  Grok Build and detects edits made by hand in the managed block.
+
+[Unreleased]: https://github.com/toddw/almanac/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/toddw/almanac/releases/tag/v0.1.0

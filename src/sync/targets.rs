@@ -115,7 +115,9 @@ pub const T3_CODE: [&str; 2] = ["claude-code", "codex"];
 
 pub fn find(name: &str) -> Option<&'static Target> {
     let n = name.trim().to_ascii_lowercase();
-    TARGETS.iter().find(|t| t.name == n || t.aliases.contains(&n.as_str()))
+    TARGETS
+        .iter()
+        .find(|t| t.name == n || t.aliases.contains(&n.as_str()))
 }
 
 /// What a `--target` value stands for.
@@ -145,7 +147,8 @@ pub struct Ctx {
 
 impl Ctx {
     pub fn from_process() -> Result<Ctx> {
-        let home = dirs::home_dir().ok_or_else(|| Error::Invalid("cannot find the home directory".into()))?;
+        let home = dirs::home_dir()
+            .ok_or_else(|| Error::Invalid("cannot find the home directory".into()))?;
         let mut env = BTreeMap::new();
         for k in ["CODEX_HOME", "GROK_HOME"] {
             if let Ok(v) = std::env::var(k) {
@@ -154,13 +157,27 @@ impl Ctx {
                 }
             }
         }
-        Ok(Ctx { home, cwd: std::env::current_dir()?, env })
+        Ok(Ctx {
+            home,
+            cwd: std::env::current_dir()?,
+            env,
+        })
     }
 
     /// `~` and relative paths resolved against this context.
     pub fn resolve(&self, p: &str) -> PathBuf {
-        let q = if p == "~" { self.home.clone() } else if let Some(r) = p.strip_prefix("~/") { self.home.join(r) } else { PathBuf::from(p) };
-        if q.is_relative() { self.cwd.join(q) } else { q }
+        let q = if p == "~" {
+            self.home.clone()
+        } else if let Some(r) = p.strip_prefix("~/") {
+            self.home.join(r)
+        } else {
+            PathBuf::from(p)
+        };
+        if q.is_relative() {
+            self.cwd.join(q)
+        } else {
+            q
+        }
     }
 
     pub fn tool_home(&self, t: &Target) -> PathBuf {
@@ -175,7 +192,11 @@ impl Ctx {
     }
 
     pub fn skills_dir(&self, t: &Target, user: bool) -> PathBuf {
-        if user { self.home.join(t.skills_user) } else { self.cwd.join(t.skills_repo) }
+        if user {
+            self.home.join(t.skills_user)
+        } else {
+            self.cwd.join(t.skills_repo)
+        }
     }
 }
 
@@ -183,19 +204,29 @@ impl Ctx {
 pub fn parse_one(v: &str, ctx: &Ctx) -> Result<Vec<Sel>> {
     if let Some(d) = v.strip_prefix("dir:") {
         if d.is_empty() {
-            return Err(Error::Invalid("dir: needs a path, e.g. dir:~/agent-rules".into()));
+            return Err(Error::Invalid(
+                "dir: needs a path, e.g. dir:~/agent-rules".into(),
+            ));
         }
         return Ok(vec![Sel::Dir(ctx.resolve(d))]);
     }
     let n = v.trim().to_ascii_lowercase();
     if n == "t3-code" || n == "t3" {
-        return Ok(T3_CODE.iter().filter_map(|x| find(x)).map(Sel::Tool).collect());
+        return Ok(T3_CODE
+            .iter()
+            .filter_map(|x| find(x))
+            .map(Sel::Tool)
+            .collect());
     }
     match find(&n) {
         Some(t) => Ok(vec![Sel::Tool(t)]),
         None => Err(Error::Invalid(format!(
             "unknown target {v:?}; use {}, t3-code or dir:<path>",
-            TARGETS.iter().map(|t| t.name).collect::<Vec<_>>().join(", ")
+            TARGETS
+                .iter()
+                .map(|t| t.name)
+                .collect::<Vec<_>>()
+                .join(", ")
         ))),
     }
 }

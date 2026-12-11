@@ -1,0 +1,16 @@
+# Security
+
+## Reporting a vulnerability
+
+Please do not open a public issue for a security problem. Use GitHub's private vulnerability
+reporting on this repository ("Security" tab, "Report a vulnerability"). Include the version,
+your OS, and steps to reproduce. We aim to reply within a few days.
+
+## Scope and limits
+
+- Almanac stores plain Markdown on your machine. It makes no network connections.
+- The secret check (`almanac doctor`, and every write) is a tripwire for key- and token-shaped
+  text, not a vault or a data-loss-prevention system. Do not rely on it to catch every secret.
+- The MCP server runs over stdio and is started by your agent client. It has no authentication
+  of its own; access is whatever can run the binary as your user.
+- Agents may read memory freely. Writes through MCP follow the approvals your client enforces.

@@ -54,7 +54,9 @@ fn parse_begin(line: &str) -> Option<Result<Option<String>, String>> {
     }
     Some(match version {
         Some(v) if v <= VERSION => Ok(hash),
-        Some(v) => Err(format!("block version v{v} is newer than this Almanac (v{VERSION})")),
+        Some(v) => Err(format!(
+            "block version v{v} is newer than this Almanac (v{VERSION})"
+        )),
         None => Err("begin marker has no version".into()),
     })
 }
@@ -90,7 +92,12 @@ pub fn scan(text: &str) -> Scan {
             if found.is_some() {
                 return Scan::Bad("more than one block".into());
             }
-            found = Some(Found { start: bstart, end: pos, inner: text[istart..start].replace("\r\n", "\n"), recorded: hash });
+            found = Some(Found {
+                start: bstart,
+                end: pos,
+                inner: text[istart..start].replace("\r\n", "\n"),
+                recorded: hash,
+            });
         }
     }
     if begin.is_some() {
@@ -104,18 +111,34 @@ pub fn scan(text: &str) -> Scan {
 
 /// The two marker lines around `inner` (which must end with a newline).
 pub fn render(inner: &str, nl: &str) -> String {
-    let body = if nl == "\r\n" { inner.replace("\r\n", "\n").replace('\n', "\r\n") } else { inner.to_string() };
-    format!("{BEGIN} v{VERSION} hash={} -->{nl}{body}{END}{nl}", short_hash(inner))
+    let body = if nl == "\r\n" {
+        inner.replace("\r\n", "\n").replace('\n', "\r\n")
+    } else {
+        inner.to_string()
+    };
+    format!(
+        "{BEGIN} v{VERSION} hash={} -->{nl}{body}{END}{nl}",
+        short_hash(inner)
+    )
 }
 
 pub fn newline_of(text: &str) -> &'static str {
-    if text.contains("\r\n") { "\r\n" } else { "\n" }
+    if text.contains("\r\n") {
+        "\r\n"
+    } else {
+        "\n"
+    }
 }
 
 /// Put `inner` in place of an existing block; everything else is copied byte for byte.
 pub fn replace(text: &str, f: &Found, inner: &str) -> String {
     let nl = newline_of(&text[f.start..f.end]);
-    format!("{}{}{}", &text[..f.start], render(inner, nl), &text[f.end..])
+    format!(
+        "{}{}{}",
+        &text[..f.start],
+        render(inner, nl),
+        &text[f.end..]
+    )
 }
 
 /// Add a block at the end of a file that has none.
@@ -141,7 +164,9 @@ mod tests {
     #[test]
     fn round_trip_and_hash() {
         let doc = append("# Notes\n\nmine\n", "hello\n");
-        let Scan::One(f) = scan(&doc) else { panic!("{doc}") };
+        let Scan::One(f) = scan(&doc) else {
+            panic!("{doc}")
+        };
         assert_eq!(f.inner, "hello\n");
         assert_eq!(f.recorded.as_deref(), Some(short_hash("hello\n").as_str()));
         assert!(doc.starts_with("# Notes\n\nmine\n\n<!-- almanac:begin v1 hash="));
@@ -154,8 +179,14 @@ mod tests {
     fn fenced_markers_are_ignored_and_bad_blocks_reported() {
         let fenced = "```\n<!-- almanac:begin v1 hash=ab -->\n```\n";
         assert_eq!(scan(fenced), Scan::None);
-        assert!(matches!(scan("<!-- almanac:begin v1 hash=ab -->\nx\n"), Scan::Bad(_)));
-        assert!(matches!(scan("<!-- almanac:begin v9 hash=ab -->\nx\n<!-- almanac:end -->\n"), Scan::Bad(_)));
+        assert!(matches!(
+            scan("<!-- almanac:begin v1 hash=ab -->\nx\n"),
+            Scan::Bad(_)
+        ));
+        assert!(matches!(
+            scan("<!-- almanac:begin v9 hash=ab -->\nx\n<!-- almanac:end -->\n"),
+            Scan::Bad(_)
+        ));
     }
 
     #[test]

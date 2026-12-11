@@ -43,7 +43,10 @@ impl DocType {
 /// whatever id Skipper gives them, so re-copying a renamed schema needs no code change here.
 fn schema_id(text: &str) -> String {
     let v: Value = serde_json::from_str(text).expect("schema json");
-    v.get("$id").and_then(|x| x.as_str()).expect("schema $id").to_string()
+    v.get("$id")
+        .and_then(|x| x.as_str())
+        .expect("schema $id")
+        .to_string()
 }
 
 fn build(t: DocType) -> Validator {
@@ -51,15 +54,28 @@ fn build(t: DocType) -> Validator {
     let lc: Value = serde_json::from_str(ALMANAC_COMMON).expect("almanac-common schema");
     let schema: Value = serde_json::from_str(t.source()).expect("schema json");
     jsonschema::options()
-        .with_resource(&schema_id(COMMON), jsonschema::Resource::from_contents(common).expect("resource"))
-        .with_resource(&schema_id(ALMANAC_COMMON), jsonschema::Resource::from_contents(lc).expect("resource"))
+        .with_resource(
+            schema_id(COMMON),
+            jsonschema::Resource::from_contents(common).expect("resource"),
+        )
+        .with_resource(
+            schema_id(ALMANAC_COMMON),
+            jsonschema::Resource::from_contents(lc).expect("resource"),
+        )
         .build(&schema)
         .expect("schema compiles")
 }
 
 fn validator(t: DocType) -> &'static Validator {
     static V: OnceLock<[Validator; 4]> = OnceLock::new();
-    let v = V.get_or_init(|| [build(DocType::Memory), build(DocType::Skill), build(DocType::Routine), build(DocType::Plan)]);
+    let v = V.get_or_init(|| {
+        [
+            build(DocType::Memory),
+            build(DocType::Skill),
+            build(DocType::Routine),
+            build(DocType::Plan),
+        ]
+    });
     &v[t as usize]
 }
 
@@ -67,14 +83,21 @@ fn validator(t: DocType) -> &'static Validator {
 pub fn validate(t: DocType, fm: &Value) -> Vec<String> {
     if let Some(n) = fm.get("schema").and_then(|v| v.as_i64()) {
         if n > crate::doc::SCHEMA {
-            return vec![format!("schema {n} is newer than this reader ({}); not validated", crate::doc::SCHEMA)];
+            return vec![format!(
+                "schema {n} is newer than this reader ({}); not validated",
+                crate::doc::SCHEMA
+            )];
         }
     }
     validator(t)
         .iter_errors(fm)
         .map(|e| {
             let p = e.instance_path.to_string();
-            if p.is_empty() { e.to_string() } else { format!("{p}: {e}") }
+            if p.is_empty() {
+                e.to_string()
+            } else {
+                format!("{p}: {e}")
+            }
         })
         .collect()
 }

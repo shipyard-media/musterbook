@@ -89,11 +89,18 @@ fn resolve_item(items: &[Item], key: &str) -> Result<usize> {
     if let Some(i) = items.iter().position(|x| x.id == key) {
         return Ok(i);
     }
-    let hits: Vec<usize> = items.iter().enumerate().filter(|(_, x)| key.len() >= 4 && x.id.starts_with(key)).map(|(i, _)| i).collect();
+    let hits: Vec<usize> = items
+        .iter()
+        .enumerate()
+        .filter(|(_, x)| key.len() >= 4 && x.id.starts_with(key))
+        .map(|(i, _)| i)
+        .collect();
     match hits.len() {
         1 => Ok(hits[0]),
         0 => Err(Error::NotFound(format!("import item {key}"))),
-        _ => Err(Error::Invalid(format!("{key} matches several items; use more characters"))),
+        _ => Err(Error::Invalid(format!(
+            "{key} matches several items; use more characters"
+        ))),
     }
 }
 
@@ -113,7 +120,11 @@ fn save_plan(store: &Store, plan: &Plan) -> Result<PathBuf> {
         let _ = std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700));
     }
     let p = dir.join(format!("{}.json", plan.id));
-    write_atomic(&p, serde_json::to_string_pretty(plan)?.as_bytes(), &Expect::Any)?;
+    write_atomic(
+        &p,
+        serde_json::to_string_pretty(plan)?.as_bytes(),
+        &Expect::Any,
+    )?;
     Ok(p)
 }
 
@@ -139,9 +150,17 @@ pub fn list_plans(store: &Store) -> Vec<(String, std::time::SystemTime)> {
 pub fn load_plan(store: &Store, id: Option<&str>) -> Result<Plan> {
     let plans = list_plans(store);
     let pick = match id {
-        None | Some("latest") => plans.first().map(|p| p.0.clone()).ok_or_else(|| Error::NotFound("no staged import plan; run `almanac import <adapter> <path>` first".into()))?,
+        None | Some("latest") => plans.first().map(|p| p.0.clone()).ok_or_else(|| {
+            Error::NotFound(
+                "no staged import plan; run `almanac import <adapter> <path>` first".into(),
+            )
+        })?,
         Some(k) => {
-            let hits: Vec<&String> = plans.iter().map(|p| &p.0).filter(|p| p.starts_with(k)).collect();
+            let hits: Vec<&String> = plans
+                .iter()
+                .map(|p| &p.0)
+                .filter(|p| p.starts_with(k))
+                .collect();
             match hits.len() {
                 0 => return Err(Error::NotFound(format!("import plan {k}"))),
                 1 => hits[0].clone(),
@@ -152,7 +171,10 @@ pub fn load_plan(store: &Store, id: Option<&str>) -> Result<Plan> {
     let t = std::fs::read_to_string(stage_dir(store).join(format!("{pick}.json")))?;
     let plan: Plan = serde_json::from_str(&t)?;
     if plan.version > PLAN_VERSION {
-        return Err(Error::Invalid(format!("plan {pick} was made by a newer Almanac (plan version {})", plan.version)));
+        return Err(Error::Invalid(format!(
+            "plan {pick} was made by a newer Almanac (plan version {})",
+            plan.version
+        )));
     }
     Ok(plan)
 }
@@ -173,7 +195,11 @@ fn scan_candidate(c: &Candidate) -> Vec<Finding> {
     let mut f = Vec::new();
     let mut add = |field: &str, text: &str| {
         for x in redact::scan(field, text) {
-            f.push(Finding { kind: x.kind.to_string(), field: x.field, line: x.line });
+            f.push(Finding {
+                kind: x.kind.to_string(),
+                field: x.field,
+                line: x.line,
+            });
         }
     };
     add("title", &c.title);
@@ -211,17 +237,29 @@ pub fn preview(store: &Store, adapter: &str, input: &Path, opts: &ParseOpts) -> 
         }
         let findings = scan_candidate(&c);
         if !findings.is_empty() {
-            let title_hit = findings.iter().any(|f| f.field == "title" || f.field == "imported_from");
+            let title_hit = findings
+                .iter()
+                .any(|f| f.field == "title" || f.field == "imported_from");
             items.push(Item {
                 id: c.id.clone(),
                 class: Class::Refused,
-                title: if title_hit { "(withheld)".into() } else { c.title.clone() },
-                origin: if title_hit { "(withheld)".into() } else { c.origin.clone() },
+                title: if title_hit {
+                    "(withheld)".into()
+                } else {
+                    c.title.clone()
+                },
+                origin: if title_hit {
+                    "(withheld)".into()
+                } else {
+                    c.origin.clone()
+                },
                 candidate: None,
                 matched: None,
                 diff: None,
                 findings,
-                note: Some("looks like a key or credential; not stored in the plan, never written".into()),
+                note: Some(
+                    "looks like a key or credential; not stored in the plan, never written".into(),
+                ),
                 target: None,
             });
             continue;
@@ -244,9 +282,23 @@ pub fn preview(store: &Store, adapter: &str, input: &Path, opts: &ParseOpts) -> 
         let (class, matched) = classify::classify(&c, &existing);
         let diff = match (&class, &matched) {
             (Class::NearDuplicate | Class::Conflict, Some(m)) => {
-                let old = existing.iter().find(|e| e.path == m.path).map(|e| e.body.clone()).unwrap_or_default();
-                let old_label = if m.in_batch { m.path.clone() } else { format!("{} (store)", m.path) };
-                diff::unified(&old_label, &format!("import {}", c.origin), old.trim(), c.body.trim(), 2)
+                let old = existing
+                    .iter()
+                    .find(|e| e.path == m.path)
+                    .map(|e| e.body.clone())
+                    .unwrap_or_default();
+                let old_label = if m.in_batch {
+                    m.path.clone()
+                } else {
+                    format!("{} (store)", m.path)
+                };
+                diff::unified(
+                    &old_label,
+                    &format!("import {}", c.origin),
+                    old.trim(),
+                    c.body.trim(),
+                    2,
+                )
             }
             _ => None,
         };
@@ -257,7 +309,15 @@ pub fn preview(store: &Store, adapter: &str, input: &Path, opts: &ParseOpts) -> 
         };
         if let (Class::New, Some(t)) = (&class, &target) {
             // later candidates in the same batch are compared with this one too
-            existing.push(Existing::build(format!("(this import) {}", c.id), None, c.title.clone(), Some(c.import_key.clone()), c.body.clone(), None, true));
+            existing.push(Existing::build(
+                format!("(this import) {}", c.id),
+                None,
+                c.title.clone(),
+                Some(c.import_key.clone()),
+                c.body.clone(),
+                None,
+                true,
+            ));
             let _ = t;
         }
         c.path = target.clone().unwrap_or_default();
@@ -278,7 +338,10 @@ pub fn preview(store: &Store, adapter: &str, input: &Path, opts: &ParseOpts) -> 
         version: PLAN_VERSION,
         id: format!("imp_{}", ulid::Ulid::generate()),
         adapter: adapter_name.to_string(),
-        input: std::fs::canonicalize(input).unwrap_or_else(|_| input.to_path_buf()).display().to_string(),
+        input: std::fs::canonicalize(input)
+            .unwrap_or_else(|_| input.to_path_buf())
+            .display()
+            .to_string(),
         made_at: now_ts(),
         store_root: store.root.display().to_string(),
         items,
@@ -319,7 +382,10 @@ pub struct ApplyReport {
 
 fn clamp_updated(created: &str, updated: &str) -> String {
     use chrono::DateTime;
-    match (DateTime::parse_from_rfc3339(created), DateTime::parse_from_rfc3339(updated)) {
+    match (
+        DateTime::parse_from_rfc3339(created),
+        DateTime::parse_from_rfc3339(updated),
+    ) {
         (Ok(c), Ok(u)) if u < c => created.to_string(),
         _ => updated.to_string(),
     }
@@ -343,11 +409,18 @@ fn render_new(c: &Candidate, id: &str) -> String {
     if let Some(r) = &c.repo {
         fm.push_str(&format!("repo: {}\n", doc::scalar(r)));
     }
-    fm.push_str(&format!("source: {}\ncreated: {created}\nupdated: {updated}\n", doc::scalar(&source)));
+    fm.push_str(&format!(
+        "source: {}\ncreated: {created}\nupdated: {updated}\n",
+        doc::scalar(&source)
+    ));
     if let Some(cf) = &c.confidence {
         fm.push_str(&format!("confidence: {cf}\n"));
     }
-    fm.push_str(&format!("imported_from: {}\nid: {id}\nschema: {}\n", doc::scalar(&c.import_key), doc::SCHEMA));
+    fm.push_str(&format!(
+        "imported_from: {}\nid: {id}\nschema: {}\n",
+        doc::scalar(&c.import_key),
+        doc::SCHEMA
+    ));
     doc::render(&fm, &format!("{}\n", c.body.trim_end()))
 }
 
@@ -359,7 +432,13 @@ fn rescan(c: &Candidate) -> bool {
 /// that specific item, and then only if the file still has the hash seen at preview time.
 pub fn apply(store: &Store, plan_id: Option<&str>, opts: &ApplyOpts) -> Result<ApplyReport> {
     let mut plan = load_plan(store, plan_id)?;
-    let mut rep = ApplyReport { plan: plan.id.clone(), dry_run: opts.dry_run, written: vec![], skipped: vec![], failed: vec![] };
+    let mut rep = ApplyReport {
+        plan: plan.id.clone(),
+        dry_run: opts.dry_run,
+        written: vec![],
+        skipped: vec![],
+        failed: vec![],
+    };
 
     let explicit: Option<HashSet<usize>> = match &opts.only {
         Some(keys) => {
@@ -374,58 +453,113 @@ pub fn apply(store: &Store, plan_id: Option<&str>, opts: &ApplyOpts) -> Result<A
     let mode = opts.resolve.unwrap_or(Resolve::NewFile);
     check_source(&format!("import:{}", plan.adapter))?;
 
-    let _g = if opts.dry_run { None } else { Some(store.lock()?) };
-    let mut current = if opts.dry_run { vec![] } else { classify::load_existing(store) };
+    let _g = if opts.dry_run {
+        None
+    } else {
+        Some(store.lock()?)
+    };
+    let mut current = if opts.dry_run {
+        vec![]
+    } else {
+        classify::load_existing(store)
+    };
     let done: HashSet<String> = plan.applied.iter().map(|a| a.item.clone()).collect();
 
     for idx in 0..plan.items.len() {
         let it = plan.items[idx].clone();
-        let picked = explicit.as_ref().map(|s| s.contains(&idx)).unwrap_or(it.class == Class::New);
+        let picked = explicit
+            .as_ref()
+            .map(|s| s.contains(&idx))
+            .unwrap_or(it.class == Class::New);
         if !picked {
             continue;
         }
-        let skip = |rep: &mut ApplyReport, why: &str| rep.skipped.push((it.id.clone(), why.to_string()));
+        let skip =
+            |rep: &mut ApplyReport, why: &str| rep.skipped.push((it.id.clone(), why.to_string()));
         if done.contains(&it.id) {
             skip(&mut rep, "already applied from this plan");
             continue;
         }
         match it.class {
-            Class::Duplicate => { skip(&mut rep, "exact duplicate of an existing memory"); continue }
-            Class::Refused => { skip(&mut rep, "refused: looks like a secret, cannot be applied"); continue }
-            Class::Invalid => { skip(&mut rep, it.note.as_deref().unwrap_or("invalid")); continue }
+            Class::Duplicate => {
+                skip(&mut rep, "exact duplicate of an existing memory");
+                continue;
+            }
+            Class::Refused => {
+                skip(&mut rep, "refused: looks like a secret, cannot be applied");
+                continue;
+            }
+            Class::Invalid => {
+                skip(&mut rep, it.note.as_deref().unwrap_or("invalid"));
+                continue;
+            }
             _ => {}
         }
-        let Some(c) = it.candidate.clone() else { skip(&mut rep, "no candidate stored"); continue };
+        let Some(c) = it.candidate.clone() else {
+            skip(&mut rep, "no candidate stored");
+            continue;
+        };
         if rescan(&c) {
             skip(&mut rep, "refused: looks like a secret");
             continue;
         }
         if opts.dry_run {
             let how = match (it.class, mode) {
-                (Class::New, _) | (_, Resolve::NewFile) => format!("new file {}", it.target.clone().unwrap_or_default()),
-                (_, Resolve::Replace) => format!("replace {}", it.matched.as_ref().map(|m| m.path.clone()).unwrap_or_default()),
+                (Class::New, _) | (_, Resolve::NewFile) => {
+                    format!("new file {}", it.target.clone().unwrap_or_default())
+                }
+                (_, Resolve::Replace) => format!(
+                    "replace {}",
+                    it.matched
+                        .as_ref()
+                        .map(|m| m.path.clone())
+                        .unwrap_or_default()
+                ),
             };
-            rep.written.push(Applied { item: it.id.clone(), path: how, mode: "dry-run".into(), at: now_ts() });
+            rep.written.push(Applied {
+                item: it.id.clone(),
+                path: how,
+                mode: "dry-run".into(),
+                at: now_ts(),
+            });
             continue;
         }
         // The store may have changed since the preview: re-check before writing.
         let (now_class, _) = classify::classify(&c, &current);
         if now_class == Class::Duplicate {
-            skip(&mut rep, "now an exact duplicate (the store changed since the preview)");
+            skip(
+                &mut rep,
+                "now an exact duplicate (the store changed since the preview)",
+            );
             continue;
         }
         if it.class == Class::New && explicit.is_none() && now_class != Class::New {
-            skip(&mut rep, "no longer new (the store changed since the preview); preview again");
+            skip(
+                &mut rep,
+                "no longer new (the store changed since the preview); preview again",
+            );
             continue;
         }
         let res = if it.class == Class::New || mode == Resolve::NewFile {
-            write_new(store, &c, it.target.as_deref().unwrap_or(&format!("memory/{}", c.path)), &mut current)
+            write_new(
+                store,
+                &c,
+                it.target
+                    .as_deref()
+                    .unwrap_or(&format!("memory/{}", c.path)),
+                &mut current,
+            )
         } else {
             replace(store, &c, it.matched.as_ref())
         };
         match res {
             Ok((path, m)) => {
-                let a = Applied { item: it.id.clone(), path, mode: m, at: now_ts() };
+                let a = Applied {
+                    item: it.id.clone(),
+                    path,
+                    mode: m,
+                    at: now_ts(),
+                };
                 plan.applied.push(a.clone());
                 rep.written.push(a);
             }
@@ -438,18 +572,35 @@ pub fn apply(store: &Store, plan_id: Option<&str>, opts: &ApplyOpts) -> Result<A
     Ok(rep)
 }
 
-fn write_new(store: &Store, c: &Candidate, target: &str, current: &mut Vec<Existing>) -> Result<(String, String)> {
+fn write_new(
+    store: &Store,
+    c: &Candidate,
+    target: &str,
+    current: &mut Vec<Existing>,
+) -> Result<(String, String)> {
     let under = target.strip_prefix("memory/").unwrap_or(target);
     let mut n = 1;
     loop {
-        let name = if n == 1 { under.to_string() } else { under.replacen(".md", &format!("-{n}.md"), 1) };
+        let name = if n == 1 {
+            under.to_string()
+        } else {
+            under.replacen(".md", &format!("-{n}.md"), 1)
+        };
         let rel = store.resolve("memory", &name, true)?;
         let id = format!("mem_{}", ulid::Ulid::generate());
         let content = render_new(c, &id);
         match write_atomic(&store.abs(&rel), content.as_bytes(), &Expect::Absent) {
             Ok(hash) => {
                 let _ = store.index_path(&rel);
-                current.push(Existing::build(rel.clone(), Some(id), c.title.clone(), Some(c.import_key.clone()), c.body.clone(), Some(hash), false));
+                current.push(Existing::build(
+                    rel.clone(),
+                    Some(id),
+                    c.title.clone(),
+                    Some(c.import_key.clone()),
+                    c.body.clone(),
+                    Some(hash),
+                    false,
+                ));
                 return Ok((rel, "new-file".into()));
             }
             Err(Error::Exists(_)) if n < 50 => n += 1,
@@ -461,9 +612,14 @@ fn write_new(store: &Store, c: &Candidate, target: &str, current: &mut Vec<Exist
 fn replace(store: &Store, c: &Candidate, m: Option<&Match>) -> Result<(String, String)> {
     let m = m.ok_or_else(|| Error::Invalid("nothing to replace".into()))?;
     if m.in_batch {
-        return Err(Error::Invalid("the match is another item of this import; use new-file".into()));
+        return Err(Error::Invalid(
+            "the match is another item of this import; use new-file".into(),
+        ));
     }
-    let want = m.file_hash.clone().ok_or_else(|| Error::Invalid("no hash recorded for the matched note".into()))?;
+    let want = m
+        .file_hash
+        .clone()
+        .ok_or_else(|| Error::Invalid("no hash recorded for the matched note".into()))?;
     let d = store.read_rel(&m.path)?;
     if d.hash != want {
         return Err(Error::Conflict(m.path.clone()));
@@ -471,9 +627,16 @@ fn replace(store: &Store, c: &Candidate, m: Option<&Match>) -> Result<(String, S
     let raw = std::fs::read_to_string(store.abs(&m.path))?;
     let p = doc::parse(&raw);
     let Some(rawfm) = p.raw_fm else {
-        return Err(Error::Invalid(format!("{} has no front matter; use new-file", m.path)));
+        return Err(Error::Invalid(format!(
+            "{} has no front matter; use new-file",
+            m.path
+        )));
     };
-    if let Some(n) = p.fm.as_ref().and_then(|f| f.get("schema")).and_then(|v| v.as_i64()) {
+    if let Some(n) =
+        p.fm.as_ref()
+            .and_then(|f| f.get("schema"))
+            .and_then(|v| v.as_i64())
+    {
         if n > doc::SCHEMA {
             return Err(Error::FutureSchema(m.path.clone(), n));
         }
@@ -481,9 +644,19 @@ fn replace(store: &Store, c: &Candidate, m: Option<&Match>) -> Result<(String, S
     let now = now_ts();
     let updated = c.updated.clone().unwrap_or(now);
     let src = format!("import:{}", c.adapter);
-    let mut set: Vec<(&str, String)> = vec![("updated", updated), ("last_source", doc::scalar(&src))];
+    let mut set: Vec<(&str, String)> =
+        vec![("updated", updated), ("last_source", doc::scalar(&src))];
     // union of tags, only rewritten when something is added
-    let mut tags: Vec<String> = p.fm.as_ref().and_then(|f| f.get("tags")).and_then(|t| t.as_array()).map(|a| a.iter().filter_map(|x| x.as_str().map(String::from)).collect()).unwrap_or_default();
+    let mut tags: Vec<String> =
+        p.fm.as_ref()
+            .and_then(|f| f.get("tags"))
+            .and_then(|t| t.as_array())
+            .map(|a| {
+                a.iter()
+                    .filter_map(|x| x.as_str().map(String::from))
+                    .collect()
+            })
+            .unwrap_or_default();
     let before = tags.len();
     for t in &c.tags {
         if !tags.contains(t) {
@@ -493,7 +666,11 @@ fn replace(store: &Store, c: &Candidate, m: Option<&Match>) -> Result<(String, S
     if tags.len() != before {
         set.push(("tags", doc::flow_list(&tags)));
     }
-    let fm = doc::edit_keys(&rawfm, &set, &[("imported_from", doc::scalar(&c.import_key))]);
+    let fm = doc::edit_keys(
+        &rawfm,
+        &set,
+        &[("imported_from", doc::scalar(&c.import_key))],
+    );
     let content = doc::render(&fm, &format!("{}\n", c.body.trim_end()));
     write_atomic(&store.abs(&m.path), content.as_bytes(), &Expect::Hash(want))?;
     let _ = store.index_path(&m.path);
@@ -507,35 +684,76 @@ fn clip(s: &str, max_lines: usize) -> String {
     if lines.len() <= max_lines {
         return s.trim_end().to_string();
     }
-    format!("{}\n... ({} more lines; `almanac import show --id <id>`)", lines[..max_lines].join("\n"), lines.len() - max_lines)
+    format!(
+        "{}\n... ({} more lines; `almanac import show --id <id>`)",
+        lines[..max_lines].join("\n"),
+        lines.len() - max_lines
+    )
 }
 
 /// Human-readable review of a plan. `full` shows whole diffs and bodies.
 pub fn render_text(plan: &Plan, full: bool) -> String {
     let mut o = String::new();
     let counts = plan.counts();
-    o.push_str(&format!("import plan {}  ({} <- {})\n", plan.id, plan.adapter, plan.input));
+    o.push_str(&format!(
+        "import plan {}  ({} <- {})\n",
+        plan.id, plan.adapter, plan.input
+    ));
     o.push_str("dry run: nothing has been written to your memory folder\n");
-    let order = [Class::New, Class::Duplicate, Class::NearDuplicate, Class::Conflict, Class::Refused, Class::Invalid];
-    let parts: Vec<String> = order.iter().filter_map(|c| counts.get(c.label()).map(|n| format!("{n} {}", c.label().to_lowercase()))).collect();
-    o.push_str(&format!("{} candidate(s): {}", plan.items.len(), if parts.is_empty() { "none".into() } else { parts.join(" · ") }));
+    let order = [
+        Class::New,
+        Class::Duplicate,
+        Class::NearDuplicate,
+        Class::Conflict,
+        Class::Refused,
+        Class::Invalid,
+    ];
+    let parts: Vec<String> = order
+        .iter()
+        .filter_map(|c| {
+            counts
+                .get(c.label())
+                .map(|n| format!("{n} {}", c.label().to_lowercase()))
+        })
+        .collect();
+    o.push_str(&format!(
+        "{} candidate(s): {}",
+        plan.items.len(),
+        if parts.is_empty() {
+            "none".into()
+        } else {
+            parts.join(" · ")
+        }
+    ));
     if !plan.skipped.is_empty() {
         o.push_str(&format!("   (+{} skipped)", plan.skipped.len()));
     }
     o.push_str("\n\n");
     for it in &plan.items {
         let sim = match (&it.class, &it.matched) {
-            (Class::NearDuplicate | Class::Conflict, Some(m)) => format!(" {:.0}%", m.similarity * 100.0),
+            (Class::NearDuplicate | Class::Conflict, Some(m)) => {
+                format!(" {:.0}%", m.similarity * 100.0)
+            }
             _ => String::new(),
         };
-        o.push_str(&format!("  {}  {:<9}{:<4} {}\n", it.id, it.class.label(), sim, it.title));
+        o.push_str(&format!(
+            "  {}  {:<9}{:<4} {}\n",
+            it.id,
+            it.class.label(),
+            sim,
+            it.title
+        ));
         match it.class {
             Class::New => {
                 if let Some(t) = &it.target {
                     o.push_str(&format!("      -> {t}\n"));
                 }
                 if let Some(c) = &it.candidate {
-                    let body = if full { c.body.clone() } else { clip(&c.body, 4) };
+                    let body = if full {
+                        c.body.clone()
+                    } else {
+                        clip(&c.body, 4)
+                    };
                     for l in body.lines() {
                         o.push_str(&format!("      + {l}\n"));
                     }
@@ -548,11 +766,19 @@ pub fn render_text(plan: &Plan, full: bool) -> String {
             }
             Class::NearDuplicate | Class::Conflict => {
                 if let Some(m) = &it.matched {
-                    let sym = if it.class == Class::Conflict { "!=" } else { "~=" };
+                    let sym = if it.class == Class::Conflict {
+                        "!="
+                    } else {
+                        "~="
+                    };
                     o.push_str(&format!("      {sym} {} ({})\n", m.path, m.reason));
                 }
                 if let Some(d) = &it.diff {
-                    let d = if full { d.trim_end().to_string() } else { clip(d, 14) };
+                    let d = if full {
+                        d.trim_end().to_string()
+                    } else {
+                        clip(d, 14)
+                    };
                     for l in d.lines() {
                         o.push_str(&format!("      {l}\n"));
                     }
@@ -563,7 +789,10 @@ pub fn render_text(plan: &Plan, full: bool) -> String {
                     o.push_str(&format!("      ! {} in {} (line {}); the value is not shown and nothing was stored\n", f.kind, f.field, f.line));
                 }
             }
-            Class::Invalid => o.push_str(&format!("      ! {}\n", it.note.clone().unwrap_or_default())),
+            Class::Invalid => o.push_str(&format!(
+                "      ! {}\n",
+                it.note.clone().unwrap_or_default()
+            )),
         }
     }
     if !plan.skipped.is_empty() {

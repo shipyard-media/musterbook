@@ -11,7 +11,11 @@ pub mod targets;
 
 use crate::atomic::{hash_bytes, write_atomic, Expect};
 use crate::error::{Error, Result};
-use crate::import::{self, adapters::{ParseOpts, Stamp}, diff};
+use crate::import::{
+    self,
+    adapters::{ParseOpts, Stamp},
+    diff,
+};
 use crate::repo::{self, RepoInfo};
 use crate::store::Store;
 use block::Scan;
@@ -48,7 +52,16 @@ pub struct Opts {
 
 impl Default for Opts {
     fn default() -> Self {
-        Opts { targets: vec![], all: false, scope: ScopeSel::Both, repo: None, paths: vec![], dry_run: false, force: false, status: false }
+        Opts {
+            targets: vec![],
+            all: false,
+            scope: ScopeSel::Both,
+            repo: None,
+            paths: vec![],
+            dry_run: false,
+            force: false,
+            status: false,
+        }
     }
 }
 
@@ -128,16 +141,28 @@ pub struct Planned {
 }
 
 fn path_key(p: &Path) -> PathBuf {
-    std::fs::canonicalize(p.parent().unwrap_or(Path::new("/"))).map(|d| d.join(p.file_name().unwrap_or_default())).unwrap_or_else(|_| p.to_path_buf())
+    std::fs::canonicalize(p.parent().unwrap_or(Path::new("/")))
+        .map(|d| d.join(p.file_name().unwrap_or_default()))
+        .unwrap_or_else(|_| p.to_path_buf())
 }
 
 /// Work out what each selected target's file should contain and where it stands now.
 pub fn plan(store: &Store, ctx: &Ctx, o: &Opts) -> Result<Planned> {
     let all_rules = rules::collect(store);
-    let repo_dir = o.repo.as_ref().map(|r| ctx.resolve(&r.to_string_lossy())).unwrap_or_else(|| ctx.cwd.clone());
+    let repo_dir = o
+        .repo
+        .as_ref()
+        .map(|r| ctx.resolve(&r.to_string_lossy()))
+        .unwrap_or_else(|| ctx.cwd.clone());
     let info: RepoInfo = repo::detect(&repo_dir);
     // Repo-level files need a repository (or a directory named with --repo).
-    let base: Option<PathBuf> = info.root.clone().or_else(|| if o.repo.is_some() && repo_dir.is_dir() { Some(info.dir.clone()) } else { None });
+    let base: Option<PathBuf> = info.root.clone().or_else(|| {
+        if o.repo.is_some() && repo_dir.is_dir() {
+            Some(info.dir.clone())
+        } else {
+            None
+        }
+    });
     let ids = info.ids();
     let global = rules::global(&all_rules);
     let scoped = rules::scoped(&all_rules, &ids);
@@ -163,7 +188,10 @@ pub fn plan(store: &Store, ctx: &Ctx, o: &Opts) -> Result<Planned> {
     let detect_mode = !explicit && !every;
     if detect_mode {
         for t in targets::TARGETS {
-            let repo_hit = base.as_ref().map(|b| t.detect_repo.iter().any(|d| targets::exists(&b.join(d)))).unwrap_or(false);
+            let repo_hit = base
+                .as_ref()
+                .map(|b| t.detect_repo.iter().any(|d| targets::exists(&b.join(d))))
+                .unwrap_or(false);
             let home_hit = targets::exists(&ctx.tool_home(t));
             if repo_hit || home_hit {
                 sels.push(Sel::Tool(t));
@@ -182,7 +210,10 @@ pub fn plan(store: &Store, ctx: &Ctx, o: &Opts) -> Result<Planned> {
     }
     let mut specs: Vec<Spec> = Vec::new();
     let add = |specs: &mut Vec<Spec>, s: Spec| {
-        if let Some(x) = specs.iter_mut().find(|x| path_key(&x.path) == path_key(&s.path)) {
+        if let Some(x) = specs
+            .iter_mut()
+            .find(|x| path_key(&x.path) == path_key(&s.path))
+        {
             for t in s.targets {
                 if !x.targets.contains(&t) {
                     x.targets.push(t);
@@ -198,45 +229,75 @@ pub fn plan(store: &Store, ctx: &Ctx, o: &Opts) -> Result<Planned> {
     for s in &sels {
         match s {
             Sel::Tool(t) => {
-                let repo_hit = base.as_ref().map(|b| t.detect_repo.iter().any(|d| targets::exists(&b.join(d)))).unwrap_or(false);
+                let repo_hit = base
+                    .as_ref()
+                    .map(|b| t.detect_repo.iter().any(|d| targets::exists(&b.join(d))))
+                    .unwrap_or(false);
                 let home_hit = targets::exists(&ctx.tool_home(t));
                 if o.scope != ScopeSel::Global {
                     if let (Some(b), Some(f)) = (&base, t.repo_file) {
-                        let over = o.paths.iter().find(|(n, _)| targets::find(n).map(|x| x.name) == Some(t.name));
+                        let over = o
+                            .paths
+                            .iter()
+                            .find(|(n, _)| targets::find(n).map(|x| x.name) == Some(t.name));
                         let (rel, pre) = match over {
-                            Some((_, p)) => (p.clone(), if p.ends_with(".mdc") { Preamble::CursorMdc } else { Preamble::None }),
+                            Some((_, p)) => (
+                                p.clone(),
+                                if p.ends_with(".mdc") {
+                                    Preamble::CursorMdc
+                                } else {
+                                    Preamble::None
+                                },
+                            ),
                             None => (f.rel.to_string(), f.preamble),
                         };
                         if !detect_mode || repo_hit {
-                            add(&mut specs, Spec {
-                                targets: vec![t.name.to_string()],
-                                scope: "repo",
-                                path: b.join(rel),
-                                preamble: pre,
-                                with_global: t.global_file.is_none(),
-                                with_repo: true,
-                                detected: repo_hit,
-                            });
+                            add(
+                                &mut specs,
+                                Spec {
+                                    targets: vec![t.name.to_string()],
+                                    scope: "repo",
+                                    path: b.join(rel),
+                                    preamble: pre,
+                                    with_global: t.global_file.is_none(),
+                                    with_repo: true,
+                                    detected: repo_hit,
+                                },
+                            );
                         }
                     }
                 }
                 if o.scope != ScopeSel::Repo {
                     if let Some(g) = ctx.global_path(t) {
                         if !detect_mode || home_hit || repo_hit {
-                            add(&mut specs, Spec { targets: vec![t.name.to_string()], scope: "global", path: g, preamble: Preamble::None, with_global: true, with_repo: false, detected: home_hit });
+                            add(
+                                &mut specs,
+                                Spec {
+                                    targets: vec![t.name.to_string()],
+                                    scope: "global",
+                                    path: g,
+                                    preamble: Preamble::None,
+                                    with_global: true,
+                                    with_repo: false,
+                                    detected: home_hit,
+                                },
+                            );
                         }
                     }
                 }
             }
-            Sel::Dir(d) => add(&mut specs, Spec {
-                targets: vec![s.name()],
-                scope: "dir",
-                path: d.join("almanac.md"),
-                preamble: Preamble::None,
-                with_global: o.scope != ScopeSel::Repo,
-                with_repo: o.scope != ScopeSel::Global && base.is_some(),
-                detected: true,
-            }),
+            Sel::Dir(d) => add(
+                &mut specs,
+                Spec {
+                    targets: vec![s.name()],
+                    scope: "dir",
+                    path: d.join("almanac.md"),
+                    preamble: Preamble::None,
+                    with_global: o.scope != ScopeSel::Repo,
+                    with_repo: o.scope != ScopeSel::Global && base.is_some(),
+                    detected: true,
+                },
+            ),
         }
     }
 
@@ -276,7 +337,11 @@ pub fn plan(store: &Store, ctx: &Ctx, o: &Opts) -> Result<Planned> {
             found_inner: None,
             new_text: None,
             scope_label: label,
-            repo_scope: if sp.with_repo && !sp.with_global { Some(info.primary()) } else { None },
+            repo_scope: if sp.with_repo && !sp.with_global {
+                Some(info.primary())
+            } else {
+                None
+            },
         };
         evaluate(&mut job, sp.preamble);
         jobs.push(job);
@@ -284,8 +349,17 @@ pub fn plan(store: &Store, ctx: &Ctx, o: &Opts) -> Result<Planned> {
     jobs.sort_by(|a, b| (a.scope, &a.path).cmp(&(b.scope, &b.path)));
 
     let mut notes = Vec::new();
-    let has = |n: &str| jobs.iter().any(|j| j.scope == "repo" && j.targets.iter().any(|t| t == n));
-    let agents_md = jobs.iter().any(|j| j.scope == "repo" && j.path.file_name().map(|f| f == "AGENTS.md").unwrap_or(false));
+    let has = |n: &str| {
+        jobs.iter()
+            .any(|j| j.scope == "repo" && j.targets.iter().any(|t| t == n))
+    };
+    let agents_md = jobs.iter().any(|j| {
+        j.scope == "repo"
+            && j.path
+                .file_name()
+                .map(|f| f == "AGENTS.md")
+                .unwrap_or(false)
+    });
     if has("grok-build") && has("claude-code") {
         notes.push("Grok Build reads both CLAUDE.md and AGENTS.md, so it sees the repo rules twice (harmless, just longer context).".to_string());
     }
@@ -296,7 +370,12 @@ pub fn plan(store: &Store, ctx: &Ctx, o: &Opts) -> Result<Planned> {
         notes.push("not inside a git repository: only user-level files were considered (pass --repo <dir> to sync a folder anyway)".to_string());
     }
     for j in &jobs {
-        let len = j.new_text.as_ref().or(j.current.as_ref()).map(|t| t.len()).unwrap_or(0);
+        let len = j
+            .new_text
+            .as_ref()
+            .or(j.current.as_ref())
+            .map(|t| t.len())
+            .unwrap_or(0);
         if j.targets.iter().any(|t| t == "codex") && len > 32 * 1024 {
             notes.push(format!("{} is {} KiB; Codex stops reading project instructions at 32 KiB (project_doc_max_bytes) unless you raise it", j.path.display(), len / 1024));
         }
@@ -353,7 +432,11 @@ fn evaluate(j: &mut Job, pre: Preamble) {
                 j.state = State::Empty;
             } else {
                 j.state = State::Missing;
-                let base = if j.current.is_none() { pre.text().to_string() } else { text };
+                let base = if j.current.is_none() {
+                    pre.text().to_string()
+                } else {
+                    text
+                };
                 j.new_text = Some(block::append(&base, &j.desired));
             }
         }
@@ -404,9 +487,20 @@ pub struct Report {
 pub fn apply(p: &Planned, o: &Opts) -> Result<Report> {
     let used: Vec<&Rule> = p.used.iter().collect();
     rules::guard(&used)?;
-    let mut rep = Report { dry_run: o.dry_run, outcomes: vec![], drifted: 0, failed: 0 };
+    let mut rep = Report {
+        dry_run: o.dry_run,
+        outcomes: vec![],
+        drifted: 0,
+        failed: 0,
+    };
     for j in &p.jobs {
-        let mut out = Outcome { targets: j.targets.clone(), path: j.path.clone(), action: "unchanged".into(), detail: None, diff: None };
+        let mut out = Outcome {
+            targets: j.targets.clone(),
+            path: j.path.clone(),
+            action: "unchanged".into(),
+            detail: None,
+            diff: None,
+        };
         match j.state {
             State::InSync | State::Empty => {}
             State::Broken => {
@@ -416,14 +510,30 @@ pub fn apply(p: &Planned, o: &Opts) -> Result<Report> {
             }
             State::Drifted if !o.force => {
                 out.action = "skipped".into();
-                out.diff = diff::unified(&format!("{} (hand-edited)", j.path.display()), &format!("{} (what --force would write)", j.path.display()), j.current.as_deref().unwrap_or(""), j.new_text.as_deref().unwrap_or(""), 2);
+                out.diff = diff::unified(
+                    &format!("{} (hand-edited)", j.path.display()),
+                    &format!("{} (what --force would write)", j.path.display()),
+                    j.current.as_deref().unwrap_or(""),
+                    j.new_text.as_deref().unwrap_or(""),
+                    2,
+                );
                 out.detail = Some("the block was edited by hand; `almanac sync --import-drift` keeps your edits as notes, `--force` overwrites them".into());
                 rep.drifted += 1;
             }
             State::Missing | State::OutOfDate | State::Drifted => {
                 let new = j.new_text.as_deref().unwrap_or("");
-                let verb = if j.current.is_none() { "create" } else { "update" };
-                out.diff = diff::unified(&format!("{} (now)", j.path.display()), &format!("{} (synced)", j.path.display()), j.current.as_deref().unwrap_or(""), new, 3);
+                let verb = if j.current.is_none() {
+                    "create"
+                } else {
+                    "update"
+                };
+                out.diff = diff::unified(
+                    &format!("{} (now)", j.path.display()),
+                    &format!("{} (synced)", j.path.display()),
+                    j.current.as_deref().unwrap_or(""),
+                    new,
+                    3,
+                );
                 if o.dry_run {
                     out.action = format!("would {verb}");
                 } else {
@@ -432,7 +542,13 @@ pub fn apply(p: &Planned, o: &Opts) -> Result<Report> {
                         None => Expect::Absent,
                     };
                     match write_atomic(&j.path, new.as_bytes(), &expect) {
-                        Ok(_) => out.action = if j.current.is_none() { "created".into() } else { "updated".into() },
+                        Ok(_) => {
+                            out.action = if j.current.is_none() {
+                                "created".into()
+                            } else {
+                                "updated".into()
+                            }
+                        }
                         Err(e) => {
                             out.action = "failed".into();
                             out.detail = Some(e.to_string());
@@ -464,18 +580,34 @@ pub struct DriftPlan {
 pub fn import_drift(store: &Store, p: &Planned) -> Result<Vec<DriftPlan>> {
     let mut out = Vec::new();
     for j in p.jobs.iter().filter(|j| j.state == State::Drifted) {
-        let Some(inner) = &j.found_inner else { continue };
+        let Some(inner) = &j.found_inner else {
+            continue;
+        };
         let text = rules::strip_header(inner);
         let secret: Vec<_> = crate::redact::scan("block", &text);
         if !secret.is_empty() {
             return Err(Error::Secret(secret));
         }
-        let name = format!("{}-{}", j.targets.join("+"), j.path.file_name().map(|f| f.to_string_lossy().to_string()).unwrap_or_default());
+        let name = format!(
+            "{}-{}",
+            j.targets.join("+"),
+            j.path
+                .file_name()
+                .map(|f| f.to_string_lossy().to_string())
+                .unwrap_or_default()
+        );
         let dir = store.cache_dir().join("sync");
         std::fs::create_dir_all(&dir)?;
         let staged = dir.join(format!("drift-{}", name.replace(['/', ':'], "_")));
         write_atomic(&staged, text.as_bytes(), &Expect::Any)?;
-        let label = format!("sync-{}", j.targets.first().cloned().unwrap_or_default().replace(['/', ':', ' '], "-"));
+        let label = format!(
+            "sync-{}",
+            j.targets
+                .first()
+                .cloned()
+                .unwrap_or_default()
+                .replace(['/', ':', ' '], "-")
+        );
         let opts = ParseOpts {
             split: Some("headings".into()),
             stamp: Some(Stamp {
@@ -487,7 +619,12 @@ pub fn import_drift(store: &Store, p: &Planned) -> Result<Vec<DriftPlan>> {
             }),
         };
         let plan = import::preview(store, "markdown", &staged, &opts)?;
-        out.push(DriftPlan { target: j.targets.join(", "), path: j.path.clone(), plan: plan.id.clone(), items: plan.items.len() });
+        out.push(DriftPlan {
+            target: j.targets.join(", "),
+            path: j.path.clone(),
+            plan: plan.id.clone(),
+            items: plan.items.len(),
+        });
     }
     Ok(out)
 }

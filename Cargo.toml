@@ -4,7 +4,11 @@ version = "0.1.0"
 edition = "2021"
 license = "Apache-2.0"
 description = "Durable memory, skills and routines as plain Markdown, with a rebuildable SQLite FTS5 index and an MCP server."
-rust-version = "1.80"
+repository = "https://github.com/toddw/almanac"
+readme = "README.md"
+keywords = ["mcp", "markdown", "memory", "agents", "skills"]
+categories = ["command-line-utilities", "development-tools"]
+rust-version = "1.91"
 
 [lib]
 name = "almanac"
@@ -33,3 +37,8 @@ ulid = "3.0.0"
 
 [dev-dependencies]
 tempfile = "3.27.0"
+
+# Release binaries: small and self-contained (SQLite is bundled).
+[profile.release]
+lto = "thin"
+strip = true

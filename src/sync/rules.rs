@@ -23,10 +23,18 @@ pub fn collect(store: &Store) -> Vec<Rule> {
         if !rel.starts_with("memory/") {
             continue;
         }
-        let Ok(d) = store.read_rel(&rel) else { continue };
-        let Some(fm) = d.front_matter.as_ref() else { continue };
+        let Ok(d) = store.read_rel(&rel) else {
+            continue;
+        };
+        let Some(fm) = d.front_matter.as_ref() else {
+            continue;
+        };
         let kind = fm.get("kind").and_then(|v| v.as_str()).unwrap_or("");
-        let tagged = fm.get("tags").and_then(|v| v.as_array()).map(|a| a.iter().any(|t| t.as_str() == Some("rule"))).unwrap_or(false);
+        let tagged = fm
+            .get("tags")
+            .and_then(|v| v.as_array())
+            .map(|a| a.iter().any(|t| t.as_str() == Some("rule")))
+            .unwrap_or(false);
         if kind != "rule" && !tagged {
             continue;
         }
@@ -34,9 +42,23 @@ pub fn collect(store: &Store) -> Vec<Rule> {
         if body.is_empty() {
             continue;
         }
-        let title = fm.get("title").and_then(|v| v.as_str()).map(str::to_string).unwrap_or_else(|| rel.clone());
-        let repo = fm.get("repo").and_then(|v| v.as_str()).map(crate::repo::normalize).filter(|r| !r.is_empty());
-        out.push(Rule { path: rel, id: fm.get("id").and_then(|v| v.as_str()).map(str::to_string), title, body, repo });
+        let title = fm
+            .get("title")
+            .and_then(|v| v.as_str())
+            .map(str::to_string)
+            .unwrap_or_else(|| rel.clone());
+        let repo = fm
+            .get("repo")
+            .and_then(|v| v.as_str())
+            .map(crate::repo::normalize)
+            .filter(|r| !r.is_empty());
+        out.push(Rule {
+            path: rel,
+            id: fm.get("id").and_then(|v| v.as_str()).map(str::to_string),
+            title,
+            body,
+            repo,
+        });
     }
     out.sort_by(|a, b| a.path.cmp(&b.path));
     out
@@ -54,7 +76,11 @@ pub fn guard(rules: &[&Rule]) -> Result<()> {
             }
         }
     }
-    if found.is_empty() { Ok(()) } else { Err(Error::Secret(found)) }
+    if found.is_empty() {
+        Ok(())
+    } else {
+        Err(Error::Secret(found))
+    }
 }
 
 /// Global rules, and (given the repository's identities) its own.
@@ -63,7 +89,10 @@ pub fn global(rules: &[Rule]) -> Vec<&Rule> {
 }
 
 pub fn scoped<'a>(rules: &'a [Rule], ids: &[String]) -> Vec<&'a Rule> {
-    rules.iter().filter(|r| r.repo.as_ref().map(|x| ids.contains(x)).unwrap_or(false)).collect()
+    rules
+        .iter()
+        .filter(|r| r.repo.as_ref().map(|x| ids.contains(x)).unwrap_or(false))
+        .collect()
 }
 
 /// Headings in a rule body would split it when the block is read back, so push them below `##`.
@@ -100,5 +129,12 @@ pub fn render_inner(rules: &[&Rule], scope_label: &str) -> String {
 
 /// Rules back out of a block's text: the header removed, ready for the importer.
 pub fn strip_header(inner: &str) -> String {
-    inner.lines().filter(|l| !l.starts_with(HEADER_PREFIX)).collect::<Vec<_>>().join("\n").trim().to_string() + "\n"
+    inner
+        .lines()
+        .filter(|l| !l.starts_with(HEADER_PREFIX))
+        .collect::<Vec<_>>()
+        .join("\n")
+        .trim()
+        .to_string()
+        + "\n"
 }

@@ -20,7 +20,9 @@ pub struct Env {
 }
 
 fn non_empty(k: &str) -> Option<PathBuf> {
-    std::env::var_os(k).filter(|v| !v.is_empty()).map(PathBuf::from)
+    std::env::var_os(k)
+        .filter(|v| !v.is_empty())
+        .map(PathBuf::from)
 }
 
 impl Env {
@@ -29,7 +31,9 @@ impl Env {
             home: non_empty("HOME").or_else(dirs::home_dir),
             almanac_home: non_empty("ALMANAC_HOME"),
             almanac_cache: non_empty("ALMANAC_CACHE"),
-            extra_roots: std::env::var("ALMANAC_EXTRA_ROOTS").ok().filter(|v| !v.is_empty()),
+            extra_roots: std::env::var("ALMANAC_EXTRA_ROOTS")
+                .ok()
+                .filter(|v| !v.is_empty()),
             platform_cache: dirs::cache_dir(),
         }
     }
@@ -60,7 +64,10 @@ pub fn resolve_root(flag: Option<&Path>, env: &Env) -> PathBuf {
     if let Some(h) = &env.almanac_home {
         return env.expand(h);
     }
-    env.home.clone().unwrap_or_else(|| PathBuf::from(".")).join("Almanac")
+    env.home
+        .clone()
+        .unwrap_or_else(|| PathBuf::from("."))
+        .join("Almanac")
 }
 
 /// Cache base: `$ALMANAC_CACHE`, else `<platform cache>/Almanac`.
@@ -68,7 +75,11 @@ pub fn cache_base(env: &Env) -> PathBuf {
     if let Some(c) = &env.almanac_cache {
         return env.expand(c);
     }
-    let base = env.platform_cache.clone().or_else(|| env.home.as_ref().map(|h| h.join(".cache"))).unwrap_or_else(|| PathBuf::from("."));
+    let base = env
+        .platform_cache
+        .clone()
+        .or_else(|| env.home.as_ref().map(|h| h.join(".cache")))
+        .unwrap_or_else(|| PathBuf::from("."));
     base.join("Almanac")
 }
 
@@ -78,12 +89,20 @@ pub fn stable_abs(p: &Path) -> PathBuf {
     if let Ok(c) = p.canonicalize() {
         return c;
     }
-    let abs = if p.is_absolute() { p.to_path_buf() } else { std::env::current_dir().map(|c| c.join(p)).unwrap_or_else(|_| p.to_path_buf()) };
+    let abs = if p.is_absolute() {
+        p.to_path_buf()
+    } else {
+        std::env::current_dir()
+            .map(|c| c.join(p))
+            .unwrap_or_else(|_| p.to_path_buf())
+    };
     let mut out = PathBuf::new();
     for c in abs.components() {
         match c {
             std::path::Component::CurDir => {}
-            std::path::Component::ParentDir => { out.pop(); }
+            std::path::Component::ParentDir => {
+                out.pop();
+            }
             other => out.push(other.as_os_str()),
         }
     }
@@ -124,25 +143,44 @@ impl ExtraRoot {
 /// readonly = true
 /// ```
 pub fn parse_config(text: &str, env: &Env, root: &Path) -> Result<Vec<ExtraRoot>> {
-    let v: toml::Value = toml::from_str(text).map_err(|e| Error::Invalid(format!("{CONFIG_FILE}: {e}")))?;
+    let v: toml::Value =
+        toml::from_str(text).map_err(|e| Error::Invalid(format!("{CONFIG_FILE}: {e}")))?;
     let mut out = Vec::new();
     if let Some(t) = v.get("extra_roots") {
-        let arr = t.as_array().ok_or_else(|| Error::Invalid(format!("{CONFIG_FILE}: extra_roots must be [[extra_roots]] tables")))?;
+        let arr = t.as_array().ok_or_else(|| {
+            Error::Invalid(format!(
+                "{CONFIG_FILE}: extra_roots must be [[extra_roots]] tables"
+            ))
+        })?;
         for e in arr {
-            let p = e.get("path").and_then(|x| x.as_str()).ok_or_else(|| Error::Invalid(format!("{CONFIG_FILE}: extra_roots entry needs path")))?;
-            let kind = e.get("kind").and_then(|x| x.as_str()).unwrap_or("plan").to_string();
+            let p = e.get("path").and_then(|x| x.as_str()).ok_or_else(|| {
+                Error::Invalid(format!("{CONFIG_FILE}: extra_roots entry needs path"))
+            })?;
+            let kind = e
+                .get("kind")
+                .and_then(|x| x.as_str())
+                .unwrap_or("plan")
+                .to_string();
             let readonly = e.get("readonly").and_then(|x| x.as_bool()).unwrap_or(true);
             if kind != "plan" {
-                return Err(Error::Invalid(format!("{CONFIG_FILE}: extra root kind {kind:?} is not supported (only \"plan\")")));
+                return Err(Error::Invalid(format!(
+                    "{CONFIG_FILE}: extra root kind {kind:?} is not supported (only \"plan\")"
+                )));
             }
             if !readonly {
-                return Err(Error::Invalid(format!("{CONFIG_FILE}: extra roots are always read-only")));
+                return Err(Error::Invalid(format!(
+                    "{CONFIG_FILE}: extra roots are always read-only"
+                )));
             }
             let mut path = env.expand(Path::new(p));
             if path.is_relative() {
                 path = root.join(path);
             }
-            out.push(ExtraRoot { path, kind, readonly });
+            out.push(ExtraRoot {
+                path,
+                kind,
+                readonly,
+            });
         }
     }
     Ok(out)
@@ -163,7 +201,11 @@ pub fn extra_roots(root: &Path, env: &Env) -> Result<Vec<ExtraRoot>> {
             if path.is_relative() {
                 path = root.join(path);
             }
-            out.push(ExtraRoot { path, kind: "plan".into(), readonly: true });
+            out.push(ExtraRoot {
+                path,
+                kind: "plan".into(),
+                readonly: true,
+            });
         }
     }
     let mut seen = std::collections::HashSet::new();
