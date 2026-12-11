@@ -1,7 +1,7 @@
-//! `almanac sync`: managed blocks, idempotent re-sync, drift, dry run, status, secret guard,
+//! `musterbook sync`: managed blocks, idempotent re-sync, drift, dry run, status, secret guard,
 //! skill install --all, and repo scoping of memory.search. Uses the generic fixture in fixtures/sync.
 mod common;
-use almanac::store::WriteReq;
+use musterbook::store::WriteReq;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
@@ -25,7 +25,7 @@ fn env() -> E {
         "[remote \"origin\"]\n\turl = git@example.org:team/widgets.git\n",
     )
     .unwrap();
-    let (root, cache) = (d.path().join("Almanac"), d.path().join("cache"));
+    let (root, cache) = (d.path().join("Musterbook"), d.path().join("cache"));
     E {
         _d: d,
         home,
@@ -37,13 +37,13 @@ fn env() -> E {
 
 impl E {
     fn run(&self, cwd: &Path, args: &[&str]) -> (i32, String, String) {
-        let o = Command::new(env!("CARGO_BIN_EXE_almanac"))
+        let o = Command::new(env!("CARGO_BIN_EXE_musterbook"))
             .arg("--root")
             .arg(&self.root)
             .args(args)
             .current_dir(cwd)
             .env("HOME", &self.home)
-            .env("ALMANAC_CACHE", &self.cache)
+            .env("MUSTERBOOK_CACHE", &self.cache)
             .env_remove("CODEX_HOME")
             .env_remove("GROK_HOME")
             .stdin(Stdio::null())
@@ -57,7 +57,7 @@ impl E {
     }
     fn ok(&self, args: &[&str]) -> String {
         let (c, out, err) = self.run(&self.repo, args);
-        assert_eq!(c, 0, "almanac {args:?}\nstdout: {out}\nstderr: {err}");
+        assert_eq!(c, 0, "musterbook {args:?}\nstdout: {out}\nstderr: {err}");
         out
     }
     fn rule(&self, title: &str, body: &str, repo: Option<&str>) -> String {
@@ -98,11 +98,11 @@ fn outside(text: &str) -> String {
     let mut out = String::new();
     let mut inside = false;
     for line in text.split_inclusive('\n') {
-        if line.trim_start().starts_with("<!-- almanac:begin") {
+        if line.trim_start().starts_with("<!-- musterbook:begin") {
             inside = true;
             continue;
         }
-        if line.trim() == "<!-- almanac:end -->" {
+        if line.trim() == "<!-- musterbook:end -->" {
             inside = false;
             continue;
         }
@@ -130,7 +130,7 @@ fn sync_writes_only_inside_the_block_and_keeps_existing_content() {
 
     for f in ["CLAUDE.md", "AGENTS.md"] {
         let now = e.read(f);
-        assert!(now.contains("<!-- almanac:begin v1 hash="), "{now}");
+        assert!(now.contains("<!-- musterbook:begin v1 hash="), "{now}");
         assert!(
             now.starts_with(fixture(f).trim_end()),
             "{f}: original text must stay first\n{now}"
@@ -147,8 +147,8 @@ fn sync_writes_only_inside_the_block_and_keeps_existing_content() {
     let g = std::fs::read_to_string(e.home.join(".claude/CLAUDE.md")).unwrap();
     assert!(g.contains("Indent with tabs."), "{g}");
     // Cursor: whole-file .mdc with alwaysApply; the project's other rule is untouched
-    let mdc = e.read(".cursor/rules/almanac.mdc");
-    assert!(mdc.starts_with("---\ndescription: Standing rules synced from Almanac (almanac sync)\nalwaysApply: true\n---\n"), "{mdc}");
+    let mdc = e.read(".cursor/rules/musterbook.mdc");
+    assert!(mdc.starts_with("---\ndescription: Standing rules synced from Musterbook (musterbook sync)\nalwaysApply: true\n---\n"), "{mdc}");
     assert!(
         mdc.contains("Indent with tabs.") && mdc.contains("Run the tests before committing."),
         "Cursor has no user-level rules file, so it carries both\n{mdc}"
@@ -168,7 +168,7 @@ fn resync_is_idempotent_and_status_reports_in_sync() {
         Some("."),
     );
     e.ok(&["sync"]);
-    let files = ["CLAUDE.md", "AGENTS.md", ".cursor/rules/almanac.mdc"];
+    let files = ["CLAUDE.md", "AGENTS.md", ".cursor/rules/musterbook.mdc"];
     let snap: Vec<String> = files.iter().map(|f| e.read(f)).collect();
     let out = e.ok(&["sync"]);
     assert!(
@@ -212,13 +212,13 @@ fn dry_run_shows_a_diff_and_writes_nothing() {
     assert!(
         out.contains("dry run")
             && out.contains("would update")
-            && out.contains("+ <!-- almanac:begin v1 hash="),
+            && out.contains("+ <!-- musterbook:begin v1 hash="),
         "{out}"
     );
     for f in ["CLAUDE.md", "AGENTS.md", ".cursor/rules/style.mdc"] {
         assert_eq!(e.read(f), fixture(f), "{f} was modified by a dry run");
     }
-    assert!(!e.repo.join(".cursor/rules/almanac.mdc").exists());
+    assert!(!e.repo.join(".cursor/rules/musterbook.mdc").exists());
     let st = e.ok(&["sync", "--status"]);
     assert!(
         st.lines()
@@ -391,7 +391,7 @@ fn secret_guard_refuses_to_sync_a_key_and_writes_nothing() {
         Some("."),
     );
     e.ok(&["sync"]);
-    let snap: Vec<String> = ["CLAUDE.md", "AGENTS.md", ".cursor/rules/almanac.mdc"]
+    let snap: Vec<String> = ["CLAUDE.md", "AGENTS.md", ".cursor/rules/musterbook.mdc"]
         .iter()
         .map(|f| e.read(f))
         .collect();
@@ -407,7 +407,7 @@ fn secret_guard_refuses_to_sync_a_key_and_writes_nothing() {
         !format!("{out}{err}").contains("AKIAIOSFODNN7EXAMPLE"),
         "the key itself is never echoed"
     );
-    for (f, before) in ["CLAUDE.md", "AGENTS.md", ".cursor/rules/almanac.mdc"]
+    for (f, before) in ["CLAUDE.md", "AGENTS.md", ".cursor/rules/musterbook.mdc"]
         .iter()
         .zip(&snap)
     {
@@ -455,13 +455,13 @@ fn targets_all_dir_and_path_override() {
         .unwrap()
         .contains("Global rule text."));
     assert!(
-        std::fs::read_to_string(e.home.join(".grok/rules/almanac.md"))
+        std::fs::read_to_string(e.home.join(".grok/rules/musterbook.md"))
             .unwrap()
             .contains("Global rule text.")
     );
     // AGENTS.md is shared by codex and grok-build and written once, with repo rules only (global ones have their own files)
     let a = e.read("AGENTS.md");
-    assert_eq!(a.matches("almanac:begin").count(), 1);
+    assert_eq!(a.matches("musterbook:begin").count(), 1);
     assert!(
         a.contains("Repo rule text.") && !a.contains("Global rule text."),
         "{a}"
@@ -469,7 +469,7 @@ fn targets_all_dir_and_path_override() {
     // dir:<path>
     let out_dir = e.repo.parent().unwrap().join("elsewhere");
     e.ok(&["sync", "--target", &format!("dir:{}", out_dir.display())]);
-    let d = std::fs::read_to_string(out_dir.join("almanac.md")).unwrap();
+    let d = std::fs::read_to_string(out_dir.join("musterbook.md")).unwrap();
     assert!(
         d.contains("Global rule text.") && d.contains("Repo rule text."),
         "{d}"
@@ -503,7 +503,7 @@ fn symlinked_targets_are_refused_and_broken_markers_are_not_touched() {
     std::os::unix::fs::symlink(&victim, e.repo.join("CLAUDE.md")).unwrap();
     std::fs::write(
         e.repo.join("AGENTS.md"),
-        "# A\n<!-- almanac:begin v1 hash=00 -->\nunterminated\n",
+        "# A\n<!-- musterbook:begin v1 hash=00 -->\nunterminated\n",
     )
     .unwrap();
     let before_agents = e.read("AGENTS.md");
@@ -550,7 +550,7 @@ fn skill_install_all_copies_and_links_every_store_skill() {
         ".cursor/skills",
         ".grok/skills",
     ] {
-        for s in ["almanac", "deploy-check"] {
+        for s in ["musterbook", "deploy-check"] {
             assert!(
                 e.home.join(d).join(s).join("SKILL.md").is_file(),
                 "{d}/{s} missing"
@@ -587,7 +587,7 @@ fn skill_install_all_copies_and_links_every_store_skill() {
         .is_symlink());
     assert!(p.join("SKILL.md").is_file());
     // the bundled skill has no folder in the store, so it is copied
-    assert!(e2.home.join(".grok/skills/almanac/SKILL.md").is_file());
+    assert!(e2.home.join(".grok/skills/musterbook/SKILL.md").is_file());
 
     // project scope
     e2.ok(&[
@@ -630,13 +630,13 @@ fn mcp_search_returns_repo_memory_plus_global() {
     w("Other kumquat", Some(other.to_str().unwrap()));
 
     let search = |cwd: &Path, args: serde_json::Value| -> Vec<String> {
-        let mut child = Command::new(env!("CARGO_BIN_EXE_almanac"))
+        let mut child = Command::new(env!("CARGO_BIN_EXE_musterbook"))
             .arg("--root")
             .arg(&e.root)
             .args(["mcp", "--no-watch"])
             .current_dir(cwd)
             .env("HOME", &e.home)
-            .env("ALMANAC_CACHE", &e.cache)
+            .env("MUSTERBOOK_CACHE", &e.cache)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::null())

@@ -1,4 +1,4 @@
-//! Almanac: durable memory, skills and routines as plain Markdown under ~/Almanac,
+//! Musterbook: durable memory, skills and routines as plain Markdown under ~/Musterbook,
 //! with a rebuildable SQLite FTS5 index and an MCP server.
 pub mod atomic;
 pub mod doc;

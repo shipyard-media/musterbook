@@ -18,19 +18,19 @@ impl Client {
             &std::fs::read_to_string("examples/claude_desktop_config.json").unwrap(),
         )
         .unwrap();
-        let args: Vec<String> = cfg["mcpServers"]["almanac"]["args"]
+        let args: Vec<String> = cfg["mcpServers"]["musterbook"]["args"]
             .as_array()
             .unwrap()
             .iter()
             .map(|a| a.as_str().unwrap().to_string())
             .collect();
-        let mut child = Command::new(env!("CARGO_BIN_EXE_almanac"))
+        let mut child = Command::new(env!("CARGO_BIN_EXE_musterbook"))
             .arg("--root")
             .arg(root)
             .args(&args)
             .arg("--no-watch")
             .args(extra)
-            .env("ALMANAC_CACHE", root.parent().unwrap().join("cache"))
+            .env("MUSTERBOOK_CACHE", root.parent().unwrap().join("cache"))
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::inherit())
@@ -104,7 +104,7 @@ fn full_session_over_stdio() {
 
     let init = c.init("2025-06-18");
     assert_eq!(init["result"]["protocolVersion"], "2025-06-18");
-    assert_eq!(init["result"]["serverInfo"]["name"], "almanac");
+    assert_eq!(init["result"]["serverInfo"]["name"], "musterbook");
     assert!(init["result"]["capabilities"]["tools"].is_object());
 
     assert!(c.rpc("ping", json!({}))["result"].is_object());
@@ -285,23 +285,26 @@ fn example_configs_are_well_formed() {
         &std::fs::read_to_string("examples/claude_desktop_config.json").unwrap(),
     )
     .unwrap();
-    assert_eq!(j["mcpServers"]["almanac"]["args"], json!(["mcp"]));
+    assert_eq!(j["mcpServers"]["musterbook"]["args"], json!(["mcp"]));
     let t = std::fs::read_to_string("examples/codex_config.toml").unwrap();
-    assert!(t.contains("[mcp_servers.almanac]") && t.contains(r#"args = ["mcp"]"#));
+    assert!(t.contains("[mcp_servers.musterbook]") && t.contains(r#"args = ["mcp"]"#));
     let y = std::fs::read_to_string("examples/skipper_config.yaml").unwrap();
     let v: Value = serde_yaml_ng::from_str(&y).unwrap();
-    assert_eq!(v["tools"]["mcp_servers"]["almanac"]["args"], json!(["mcp"]));
+    assert_eq!(
+        v["tools"]["mcp_servers"]["musterbook"]["args"],
+        json!(["mcp"])
+    );
 }
 
 #[test]
 fn watcher_in_server_keeps_index_fresh_for_external_edits() {
     // Without --no-watch the server also runs the file watcher.
     let (_d, s) = store();
-    let mut child = Command::new(env!("CARGO_BIN_EXE_almanac"))
+    let mut child = Command::new(env!("CARGO_BIN_EXE_musterbook"))
         .arg("--root")
         .arg(&s.root)
         .arg("mcp")
-        .env("ALMANAC_CACHE", s.root.parent().unwrap().join("cache"))
+        .env("MUSTERBOOK_CACHE", s.root.parent().unwrap().join("cache"))
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
@@ -314,7 +317,7 @@ fn watcher_in_server_keeps_index_fresh_for_external_edits() {
         let n = s
             .index()
             .unwrap()
-            .search("hashmark", &almanac::index::SearchOpts::default())
+            .search("hashmark", &musterbook::index::SearchOpts::default())
             .unwrap()
             .len();
         if n == 1 {

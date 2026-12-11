@@ -7,7 +7,7 @@ use crate::error::{Error, Result};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-/// Text written once, ahead of the managed block, when Almanac creates a file.
+/// Text written once, ahead of the managed block, when Musterbook creates a file.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Preamble {
     None,
@@ -19,7 +19,7 @@ impl Preamble {
     pub fn text(self) -> &'static str {
         match self {
             Preamble::None => "",
-            Preamble::CursorMdc => "---\ndescription: Standing rules synced from Almanac (almanac sync)\nalwaysApply: true\n---\n\n",
+            Preamble::CursorMdc => "---\ndescription: Standing rules synced from Musterbook (musterbook sync)\nalwaysApply: true\n---\n\n",
         }
     }
 }
@@ -55,7 +55,7 @@ pub struct Target {
     /// Skills folders: inside a repo, and under the home directory.
     pub skills_repo: &'static str,
     pub skills_user: &'static str,
-    /// Where the Almanac MCP server is registered (informational; sync does not edit these).
+    /// Where the Musterbook MCP server is registered (informational; sync does not edit these).
     pub mcp: &'static str,
 }
 
@@ -87,8 +87,8 @@ pub const TARGETS: &[Target] = &[
     Target {
         name: "cursor",
         aliases: &[],
-        summary: "Cursor: .cursor/rules/almanac.mdc (alwaysApply). Cursor has no user-level rules file, so it carries global rules too",
-        repo_file: Some(FileSpec { rel: ".cursor/rules/almanac.mdc", preamble: Preamble::CursorMdc }),
+        summary: "Cursor: .cursor/rules/musterbook.mdc (alwaysApply). Cursor has no user-level rules file, so it carries global rules too",
+        repo_file: Some(FileSpec { rel: ".cursor/rules/musterbook.mdc", preamble: Preamble::CursorMdc }),
         global_file: None,
         home: ToolHome { dir: ".cursor", env: None },
         detect_repo: &[".cursor", ".cursorrules"],
@@ -99,9 +99,9 @@ pub const TARGETS: &[Target] = &[
     Target {
         name: "grok-build",
         aliases: &["grok", "grok-cli"],
-        summary: "Grok Build: AGENTS.md in the repo (shared with Codex), ~/.grok/rules/almanac.md for everything",
+        summary: "Grok Build: AGENTS.md in the repo (shared with Codex), ~/.grok/rules/musterbook.md for everything",
         repo_file: Some(FileSpec { rel: "AGENTS.md", preamble: Preamble::None }),
-        global_file: Some("rules/almanac.md"),
+        global_file: Some("rules/musterbook.md"),
         home: ToolHome { dir: ".grok", env: Some("GROK_HOME") },
         detect_repo: &[".grok"],
         skills_repo: ".grok/skills",
@@ -124,7 +124,7 @@ pub fn find(name: &str) -> Option<&'static Target> {
 #[derive(Debug, Clone)]
 pub enum Sel {
     Tool(&'static Target),
-    /// `dir:<path>`: a plain Markdown file `<path>/almanac.md`, for any other tool.
+    /// `dir:<path>`: a plain Markdown file `<path>/musterbook.md`, for any other tool.
     Dir(PathBuf),
 }
 

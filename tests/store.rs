@@ -1,15 +1,15 @@
 mod common;
-use almanac::atomic::{write_atomic, Expect};
-use almanac::index::SearchOpts;
-use almanac::store::{Store, WriteReq};
-use almanac::{doctor, watch, Error};
 use common::*;
+use musterbook::atomic::{write_atomic, Expect};
+use musterbook::index::SearchOpts;
+use musterbook::store::{Store, WriteReq};
+use musterbook::{doctor, watch, Error};
 use std::collections::BTreeSet;
 use std::fs;
 use std::sync::{Arc, Barrier};
 use std::time::{Duration, Instant};
 
-fn hits(s: &almanac::Store, q: &str) -> Vec<(String, String)> {
+fn hits(s: &musterbook::Store, q: &str) -> Vec<(String, String)> {
     s.search(
         q,
         &SearchOpts {
@@ -36,7 +36,7 @@ fn init_add_search_show() {
         assert!(s.root.join(d).is_dir(), "{d}");
     }
     // plans/ is not built in, and no derived state lives in the content folder
-    for d in ["plans", ".run", ".almanac", "index.sqlite"] {
+    for d in ["plans", ".run", ".musterbook", "index.sqlite"] {
         assert!(
             !s.root.join(d).exists(),
             "{d} should not be created in the root"
@@ -77,7 +77,7 @@ fn init_add_search_show() {
     assert_eq!(fm["schema"], 1);
     assert_eq!(fm["source"], "cli");
     assert_eq!(fm["kind"], "fact");
-    assert!(almanac::schema::validate(almanac::schema::DocType::Memory, &fm).is_empty());
+    assert!(musterbook::schema::validate(musterbook::schema::DocType::Memory, &fm).is_empty());
 }
 
 #[test]
@@ -152,7 +152,7 @@ fn index_without_init_or_with_wrong_version_rebuilds_itself() {
         .conn
         .query_row("PRAGMA user_version", [], |r| r.get(0))
         .unwrap();
-    assert_eq!(v, almanac::index::SCHEMA_VERSION);
+    assert_eq!(v, musterbook::index::SCHEMA_VERSION);
 }
 
 #[test]
@@ -324,7 +324,7 @@ fn append_adds_front_matter_to_a_plain_note() {
     let d = s.read("plain.md", &["memory"]).unwrap();
     let fm = d.front_matter.unwrap();
     assert!(
-        almanac::schema::validate(almanac::schema::DocType::Memory, &fm).is_empty(),
+        musterbook::schema::validate(musterbook::schema::DocType::Memory, &fm).is_empty(),
         "{fm}"
     );
     assert_eq!(fm["title"], "Plain note");
@@ -469,7 +469,7 @@ fn concurrent_appends_from_threads_lose_nothing() {
     for i in 0..n {
         assert!(t.contains(&format!("entry-{i:02}")), "lost entry {i}");
     }
-    assert!(almanac::doc::parse(&t).error.is_none());
+    assert!(musterbook::doc::parse(&t).error.is_none());
     assert_eq!(s.leftover_temps().len(), 0);
 }
 
@@ -477,14 +477,14 @@ fn concurrent_appends_from_threads_lose_nothing() {
 fn concurrent_appends_from_processes_lose_nothing() {
     let (d, s) = store();
     let r = mem(&s, "Log", "start");
-    let bin = env!("CARGO_BIN_EXE_almanac");
+    let bin = env!("CARGO_BIN_EXE_musterbook");
     let n = 8;
-    // `almanac mcp --no-watch` per process, one append each, fired together
+    // `musterbook mcp --no-watch` per process, one append each, fired together
     let procs: Vec<_> = (0..n).map(|i| {
         use std::io::Write;
         let mut c = std::process::Command::new(bin)
             .args(["--root", s.root.to_str().unwrap(), "mcp", "--no-watch"])
-            .env("ALMANAC_CACHE", s.root.parent().unwrap().join("cache"))
+            .env("MUSTERBOOK_CACHE", s.root.parent().unwrap().join("cache"))
             .stdin(std::process::Stdio::piped()).stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::null())
             .spawn().unwrap();
         let mut stdin = c.stdin.take().unwrap();
@@ -582,7 +582,7 @@ fn plan_step_markers_and_unknown_keys_are_tolerated() {
             .any(|x| x.path.as_deref() == Some("plans/2026-12-11-fix-billing.md")),
         "{f:?}"
     );
-    // plans are read-only for Almanac
+    // plans are read-only for Musterbook
     assert!(s
         .append_memory("plans/2026-12-11-fix-billing.md", "x", "cli", None, None)
         .is_err());
@@ -908,7 +908,7 @@ fn append_keeps_original_source_and_records_last_source() {
     assert_eq!(fm["source"], "conv_01JF8Q");
     assert_eq!(fm["last_source"], "user");
     assert!(
-        almanac::schema::validate(almanac::schema::DocType::Memory, &fm).is_empty(),
+        musterbook::schema::validate(musterbook::schema::DocType::Memory, &fm).is_empty(),
         "{fm}"
     );
     // last_source must pass the source pattern
@@ -1041,17 +1041,17 @@ fn is_subsequence(keys: &[String], order: &[&str]) -> bool {
 }
 
 #[test]
-fn valid_fixtures_are_an_almanac_root_that_passes_doctor_with_canonical_order() {
+fn valid_fixtures_are_a_musterbook_root_that_passes_doctor_with_canonical_order() {
     let src = std::path::Path::new("fixtures/valid");
     let d = tempfile::tempdir().unwrap();
-    let root = d.path().join("Almanac");
+    let root = d.path().join("Musterbook");
     copy_tree(src, &root);
     for dir in ["memory", "skills", "routines"] {
         assert!(root.join(dir).is_dir(), "{dir}");
     }
     assert!(
         !root.join("plans").exists(),
-        "plans/ is not part of an Almanac root"
+        "plans/ is not part of a Musterbook root"
     );
     let s = Store::open(&root).with_cache_base(d.path().join("cache"));
     let findings = doctor::run(&s, false).unwrap();

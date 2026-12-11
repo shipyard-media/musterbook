@@ -1,4 +1,4 @@
-//! `almanac sync` command line.
+//! `musterbook sync` command line.
 use super::targets::{Ctx, TARGETS};
 use super::{apply, import_drift, plan, Opts, Planned, Report, ScopeSel, State};
 use crate::error::{Error, Result};
@@ -11,7 +11,7 @@ use std::path::PathBuf;
 pub enum ScopeArg {
     /// Files inside the repository only
     Repo,
-    /// User-level files only (~/.claude/CLAUDE.md, ~/.codex/AGENTS.md, ~/.grok/rules/almanac.md)
+    /// User-level files only (~/.claude/CLAUDE.md, ~/.codex/AGENTS.md, ~/.grok/rules/musterbook.md)
     Global,
     /// Both (default)
     Both,
@@ -20,7 +20,7 @@ pub enum ScopeArg {
 #[derive(Args, Debug)]
 pub struct SyncArgs {
     /// Tool to sync, repeatable: claude-code, codex, cursor, grok-build, t3-code (= claude-code + codex)
-    /// or dir:<path> (writes <path>/almanac.md). Default: every tool detected here.
+    /// or dir:<path> (writes <path>/musterbook.md). Default: every tool detected here.
     #[arg(long = "target", value_name = "TARGET")]
     pub target: Vec<String>,
     /// Every known tool, detected or not
@@ -44,7 +44,7 @@ pub struct SyncArgs {
     /// Overwrite a block that was edited by hand (the edits are lost)
     #[arg(long, conflicts_with = "import_drift")]
     pub force: bool,
-    /// Keep hand edits: stage them as an import plan for review (`almanac import show`, then `apply`)
+    /// Keep hand edits: stage them as an import plan for review (`musterbook import show`, then `apply`)
     #[arg(long)]
     pub import_drift: bool,
     /// Print JSON
@@ -115,7 +115,7 @@ fn header(p: &Planned) -> String {
 fn print_status(p: &Planned, ctx: &Ctx) {
     print!("{}", header(p));
     if p.jobs.is_empty() {
-        println!("no agent files detected here; use --all or --target <name> (see `almanac sync --help`)");
+        println!("no agent files detected here; use --all or --target <name> (see `musterbook sync --help`)");
         return;
     }
     let w = p
@@ -152,7 +152,7 @@ fn print_status(p: &Planned, ctx: &Ctx) {
         println!("note: {n}");
     }
     if p.jobs.iter().any(|j| j.state == State::Drifted) {
-        println!("drifted: a block was edited by hand. `almanac sync --import-drift` keeps the edits as notes; `almanac sync --force` replaces them.");
+        println!("drifted: a block was edited by hand. `musterbook sync --import-drift` keeps the edits as notes; `musterbook sync --force` replaces them.");
     }
 }
 
@@ -237,10 +237,10 @@ pub fn run_with(store: &Store, ctx: &Ctx, a: SyncArgs) -> Result<i32> {
                     short(&s.path, ctx)
                 );
             }
-            println!("review:  almanac import show");
-            println!("apply:   almanac import apply            (new sections become new rules)");
-            println!("         almanac import apply --only <id> --resolve replace   (a changed rule updates its note)");
-            println!("then:    almanac sync            (refreshes the block from the store; add --force only if it still differs from your edits)");
+            println!("review:  musterbook import show");
+            println!("apply:   musterbook import apply            (new sections become new rules)");
+            println!("         musterbook import apply --only <id> --resolve replace   (a changed rule updates its note)");
+            println!("then:    musterbook sync            (refreshes the block from the store; add --force only if it still differs from your edits)");
         }
         return Ok(0);
     }
@@ -253,7 +253,7 @@ pub fn run_with(store: &Store, ctx: &Ctx, a: SyncArgs) -> Result<i32> {
     } else {
         print_report(&r, &p, ctx);
         if r.drifted > 0 {
-            println!("{} file(s) left alone because their block was edited by hand: run `almanac sync --import-drift` to keep the edits, or `--force` to replace them.", r.drifted);
+            println!("{} file(s) left alone because their block was edited by hand: run `musterbook sync --import-drift` to keep the edits, or `--force` to replace them.", r.drifted);
         }
     }
     Ok(if r.drifted > 0 || r.failed > 0 { 1 } else { 0 })

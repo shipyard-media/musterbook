@@ -1,5 +1,5 @@
 //! Adapters read real-shaped exports from fixtures/import and produce the right candidates.
-use almanac::import::adapters::{self, ParseOpts, Parsed};
+use musterbook::import::adapters::{self, ParseOpts, Parsed};
 use std::path::Path;
 
 fn parse(adapter: &str, rel: &str) -> Parsed {
@@ -240,7 +240,7 @@ fn basic_memory_and_obsidian_folders_one_note_per_file() {
     let n = v
         .candidates
         .iter()
-        .find(|c| c.title == "project almanac")
+        .find(|c| c.title == "project musterbook")
         .unwrap();
     assert_eq!(n.created.as_deref(), Some("2026-12-01T00:00:00Z"));
     assert!(n.tags.contains(&"memory-store".to_string()));
@@ -299,7 +299,7 @@ fn unknown_adapter_and_missing_path_are_errors() {
 
 #[test]
 fn timestamps_normalise_to_rfc3339_with_offset() {
-    use almanac::import::adapters::norm_ts;
+    use musterbook::import::adapters::norm_ts;
     assert_eq!(
         norm_ts("2026-01-15T10:30:00Z").unwrap(),
         "2026-01-15T10:30:00Z"

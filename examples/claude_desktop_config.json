@@ -1,7 +1,7 @@
 {
   "mcpServers": {
-    "almanac": {
-      "command": "/opt/homebrew/bin/almanac",
+    "musterbook": {
+      "command": "/opt/homebrew/bin/musterbook",
       "args": ["mcp"]
     }
   }

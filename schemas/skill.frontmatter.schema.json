@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "urn:almanac:schema:1:skill-frontmatter",
+  "$id": "urn:musterbook:schema:1:skill-frontmatter",
   "title": "skills/<name>/SKILL.md front matter",
   "description": "Superset of the common SKILL.md convention. name + description are what existing skills already have; add 'schema: 1' to import one. tools and policy are from the contract page; approvals is PROPOSED. Unknown keys allowed.",
   "type": "object",
@@ -14,7 +14,7 @@
       "$ref": "urn:skipper:schema:1:common#/$defs/schemaVersion"
     },
     "name": {
-      "$ref": "urn:almanac:schema:1:almanac-common#/$defs/kebabName",
+      "$ref": "urn:musterbook:schema:1:musterbook-common#/$defs/kebabName",
       "description": "Must equal the directory name. Skills are identified by name, there is no skl_ id."
     },
     "description": {
@@ -25,7 +25,7 @@
     "tools": {
       "type": "array",
       "items": {
-        "$ref": "urn:almanac:schema:1:almanac-common#/$defs/toolRef"
+        "$ref": "urn:musterbook:schema:1:musterbook-common#/$defs/toolRef"
       },
       "description": "Optional allow-list, checked against exeat policy tools rules."
     },
@@ -49,16 +49,16 @@
       "maxLength": 40
     },
     "tags": {
-      "$ref": "urn:almanac:schema:1:almanac-common#/$defs/tags"
+      "$ref": "urn:musterbook:schema:1:musterbook-common#/$defs/tags"
     },
     "updated": {
       "$ref": "urn:skipper:schema:1:common#/$defs/timestamp"
     },
     "source": {
-      "$ref": "urn:almanac:schema:1:almanac-common#/$defs/source"
+      "$ref": "urn:musterbook:schema:1:musterbook-common#/$defs/source"
     },
     "last_source": {
-      "$ref": "urn:almanac:schema:1:almanac-common#/$defs/source",
+      "$ref": "urn:musterbook:schema:1:musterbook-common#/$defs/source",
       "description": "Optional, flat. Who made the latest append (same allowed values as source). source stays the original provenance and is not changed by append."
     }
   }

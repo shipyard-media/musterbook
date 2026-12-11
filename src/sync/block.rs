@@ -1,9 +1,9 @@
-//! The managed block: the only part of a file `almanac sync` ever writes.
+//! The managed block: the only part of a file `musterbook sync` ever writes.
 //!
 //! ```text
-//! <!-- almanac:begin v1 hash=0123456789abcdef -->
+//! <!-- musterbook:begin v1 hash=0123456789abcdef -->
 //! ...generated text...
-//! <!-- almanac:end -->
+//! <!-- musterbook:end -->
 //! ```
 //!
 //! `hash` is the first 16 hex digits of the SHA-256 of the text between the two marker lines
@@ -13,8 +13,8 @@
 use crate::atomic::hash_bytes;
 
 pub const VERSION: u32 = 1;
-const BEGIN: &str = "<!-- almanac:begin";
-const END: &str = "<!-- almanac:end -->";
+const BEGIN: &str = "<!-- musterbook:begin";
+const END: &str = "<!-- musterbook:end -->";
 
 /// Hash recorded in the begin marker.
 pub fn short_hash(inner: &str) -> String {
@@ -36,7 +36,7 @@ pub struct Found {
 pub enum Scan {
     None,
     One(Found),
-    /// Unusable: unterminated, duplicated or written by a newer Almanac. Never modified.
+    /// Unusable: unterminated, duplicated or written by a newer Musterbook. Never modified.
     Bad(String),
 }
 
@@ -55,7 +55,7 @@ fn parse_begin(line: &str) -> Option<Result<Option<String>, String>> {
     Some(match version {
         Some(v) if v <= VERSION => Ok(hash),
         Some(v) => Err(format!(
-            "block version v{v} is newer than this Almanac (v{VERSION})"
+            "block version v{v} is newer than this Musterbook (v{VERSION})"
         )),
         None => Err("begin marker has no version".into()),
     })
@@ -79,7 +79,7 @@ pub fn scan(text: &str) -> Scan {
         }
         if let Some(b) = parse_begin(line) {
             if begin.is_some() || found.is_some() {
-                return Scan::Bad("more than one almanac:begin marker".into());
+                return Scan::Bad("more than one musterbook:begin marker".into());
             }
             match b {
                 Ok(h) => begin = Some((start, h, pos)),
@@ -87,7 +87,7 @@ pub fn scan(text: &str) -> Scan {
             }
         } else if line.trim() == END {
             let Some((bstart, hash, istart)) = begin.take() else {
-                return Scan::Bad("almanac:end without almanac:begin".into());
+                return Scan::Bad("musterbook:end without musterbook:begin".into());
             };
             if found.is_some() {
                 return Scan::Bad("more than one block".into());
@@ -101,7 +101,7 @@ pub fn scan(text: &str) -> Scan {
         }
     }
     if begin.is_some() {
-        return Scan::Bad("almanac:begin without almanac:end".into());
+        return Scan::Bad("musterbook:begin without musterbook:end".into());
     }
     match found {
         Some(f) => Scan::One(f),
@@ -169,22 +169,22 @@ mod tests {
         };
         assert_eq!(f.inner, "hello\n");
         assert_eq!(f.recorded.as_deref(), Some(short_hash("hello\n").as_str()));
-        assert!(doc.starts_with("# Notes\n\nmine\n\n<!-- almanac:begin v1 hash="));
+        assert!(doc.starts_with("# Notes\n\nmine\n\n<!-- musterbook:begin v1 hash="));
         let again = replace(&doc, &f, "bye\n");
         assert!(again.starts_with("# Notes\n\nmine\n\n"));
-        assert!(again.contains("bye\n<!-- almanac:end -->"));
+        assert!(again.contains("bye\n<!-- musterbook:end -->"));
     }
 
     #[test]
     fn fenced_markers_are_ignored_and_bad_blocks_reported() {
-        let fenced = "```\n<!-- almanac:begin v1 hash=ab -->\n```\n";
+        let fenced = "```\n<!-- musterbook:begin v1 hash=ab -->\n```\n";
         assert_eq!(scan(fenced), Scan::None);
         assert!(matches!(
-            scan("<!-- almanac:begin v1 hash=ab -->\nx\n"),
+            scan("<!-- musterbook:begin v1 hash=ab -->\nx\n"),
             Scan::Bad(_)
         ));
         assert!(matches!(
-            scan("<!-- almanac:begin v9 hash=ab -->\nx\n<!-- almanac:end -->\n"),
+            scan("<!-- musterbook:begin v9 hash=ab -->\nx\n<!-- musterbook:end -->\n"),
             Scan::Bad(_)
         ));
     }
@@ -192,7 +192,7 @@ mod tests {
     #[test]
     fn crlf_files_stay_crlf_and_hash_the_same() {
         let doc = append("a\r\nb\r\n", "x\ny\n");
-        assert!(doc.contains("x\r\ny\r\n<!-- almanac:end -->\r\n"));
+        assert!(doc.contains("x\r\ny\r\n<!-- musterbook:end -->\r\n"));
         let Scan::One(f) = scan(&doc) else { panic!() };
         assert_eq!(f.recorded.unwrap(), short_hash(&f.inner));
     }

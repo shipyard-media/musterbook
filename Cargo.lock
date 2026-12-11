@@ -26,28 +26,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "almanac"
-version = "0.1.0"
-dependencies = [
- "chrono",
- "clap",
- "dirs",
- "jsonschema",
- "libc",
- "notify",
- "regex",
- "rusqlite",
- "serde",
- "serde_json",
- "serde_yaml_ng",
- "sha2",
- "tempfile",
- "thiserror",
- "toml",
- "ulid",
-]
-
-[[package]]
 name = "android_system_properties"
 version = "0.1.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -798,6 +776,28 @@ dependencies = [
  "log",
  "wasi",
  "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "musterbook"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "clap",
+ "dirs",
+ "jsonschema",
+ "libc",
+ "notify",
+ "regex",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "serde_yaml_ng",
+ "sha2",
+ "tempfile",
+ "thiserror",
+ "toml",
+ "ulid",
 ]
 
 [[package]]

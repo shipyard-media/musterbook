@@ -1,7 +1,7 @@
-//! CLI and MCP surface: `almanac import`, `almanac skill install`, memory.import_preview, instructions.
-use almanac::schema::{self, DocType};
-use almanac::skillinstall::{self, Scope, SKILL_MD};
-use almanac::store::Store;
+//! CLI and MCP surface: `musterbook import`, `musterbook skill install`, memory.import_preview, instructions.
+use musterbook::schema::{self, DocType};
+use musterbook::skillinstall::{self, Scope, SKILL_MD};
+use musterbook::store::Store;
 use serde_json::{json, Value};
 use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
@@ -15,17 +15,17 @@ struct Env {
 
 fn env() -> Env {
     let d = tempfile::tempdir().unwrap();
-    let root = d.path().join("Almanac");
+    let root = d.path().join("Musterbook");
     let cache = d.path().join("cache");
     Env { root, cache, _d: d }
 }
 
 fn run(e: &Env, args: &[&str]) -> (i32, String, String) {
-    let o = Command::new(env!("CARGO_BIN_EXE_almanac"))
+    let o = Command::new(env!("CARGO_BIN_EXE_musterbook"))
         .arg("--root")
         .arg(&e.root)
         .args(args)
-        .env("ALMANAC_CACHE", &e.cache)
+        .env("MUSTERBOOK_CACHE", &e.cache)
         .env("HOME", e._d.path())
         .stdin(Stdio::null())
         .output()
@@ -130,11 +130,11 @@ fn cli_json_output_and_adapters_list() {
 // ---- MCP --------------------------------------------------------------------------------------
 
 fn mcp(e: &Env, msgs: &[Value]) -> Vec<Value> {
-    let mut child = Command::new(env!("CARGO_BIN_EXE_almanac"))
+    let mut child = Command::new(env!("CARGO_BIN_EXE_musterbook"))
         .arg("--root")
         .arg(&e.root)
         .args(["mcp", "--no-watch"])
-        .env("ALMANAC_CACHE", &e.cache)
+        .env("MUSTERBOOK_CACHE", &e.cache)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
@@ -235,8 +235,8 @@ fn mcp_import_preview_is_read_only_and_apply_is_not_exposed() {
 // ---- skill ------------------------------------------------------------------------------------
 
 #[test]
-fn bundled_skill_is_a_valid_almanac_skill() {
-    let p = almanac::doc::parse(SKILL_MD);
+fn bundled_skill_is_a_valid_musterbook_skill() {
+    let p = musterbook::doc::parse(SKILL_MD);
     assert!(p.error.is_none());
     let fm = p.fm.unwrap();
     assert!(
@@ -244,7 +244,7 @@ fn bundled_skill_is_a_valid_almanac_skill() {
         "{:?}",
         schema::validate(DocType::Skill, &fm)
     );
-    assert_eq!(fm["name"], "almanac");
+    assert_eq!(fm["name"], "musterbook");
     assert!(
         fm["description"].as_str().unwrap().len() <= 1024
             && !fm["description"].as_str().unwrap().contains('<')
@@ -256,12 +256,12 @@ fn bundled_skill_is_a_valid_almanac_skill() {
         .map(|x| x.as_str().unwrap())
         .collect();
     for t in [
-        "almanac.memory.search",
-        "almanac.memory.read",
-        "almanac.skills.list",
-        "almanac.skills.read",
-        "almanac.memory.write",
-        "almanac.memory.append",
+        "musterbook.memory.search",
+        "musterbook.memory.read",
+        "musterbook.skills.list",
+        "musterbook.skills.read",
+        "musterbook.memory.write",
+        "musterbook.memory.append",
     ] {
         assert!(tools.contains(&t), "{t}");
     }
@@ -273,11 +273,14 @@ fn bundled_skill_is_a_valid_almanac_skill() {
         .collect();
     assert_eq!(
         appr,
-        ["almanac.memory.write=ask", "almanac.memory.append=ask"]
+        [
+            "musterbook.memory.write=ask",
+            "musterbook.memory.append=ask"
+        ]
     );
     // flat keys only, so Hashmark's table shows them all
     assert!(fm.as_object().unwrap().values().all(|v| !v.is_object()));
-    assert!(almanac::redact::scan("skill", SKILL_MD).is_empty());
+    assert!(musterbook::redact::scan("skill", SKILL_MD).is_empty());
     // the rules the skill teaches
     for needle in [
         "Read freely",
@@ -287,7 +290,7 @@ fn bundled_skill_is_a_valid_almanac_skill() {
         "conv_",
         "expected_hash",
         "secret_refused",
-        "almanac import apply",
+        "musterbook import apply",
     ] {
         assert!(SKILL_MD.contains(needle), "{needle}");
     }
@@ -298,7 +301,7 @@ fn bundled_skill_is_a_valid_almanac_skill() {
 fn skill_install_paths_for_each_target() {
     let home = Path::new("/h");
     let cwd = Path::new("/w/proj");
-    let s = Store::open_with_env("/r/Almanac", &almanac::paths::Env::default());
+    let s = Store::open_with_env("/r/Musterbook", &musterbook::paths::Env::default());
     let d = |t: &str, sc| skillinstall::skills_dir(t, sc, home, cwd, &s).unwrap();
     assert_eq!(
         d("claude-code", Scope::User),
@@ -318,7 +321,7 @@ fn skill_install_paths_for_each_target() {
         d("cursor", Scope::Project),
         Path::new("/w/proj/.cursor/skills")
     );
-    assert_eq!(d("store", Scope::User), Path::new("/r/Almanac/skills"));
+    assert_eq!(d("store", Scope::User), Path::new("/r/Musterbook/skills"));
     assert_eq!(d("dir:/tmp/x", Scope::User), Path::new("/tmp/x"));
     assert_eq!(d("dir:~/s", Scope::User), Path::new("/h/s"));
     assert_eq!(d("dir:rel", Scope::User), Path::new("/w/proj/rel"));
@@ -352,7 +355,7 @@ fn skill_install_is_atomic_idempotent_and_never_clobbers() {
     );
     assert_eq!(std::fs::read_to_string(&r.path).unwrap(), SKILL_MD);
     // no temp files left behind
-    let names: Vec<_> = std::fs::read_dir(dir.join("almanac"))
+    let names: Vec<_> = std::fs::read_dir(dir.join("musterbook"))
         .unwrap()
         .map(|e| e.unwrap().file_name().to_string_lossy().to_string())
         .collect();
@@ -380,30 +383,30 @@ fn cli_skill_install_into_dir_and_into_the_store() {
         ],
     );
     assert_eq!(code, 0, "{out} {err}");
-    assert!(target.join("almanac/SKILL.md").is_file());
+    assert!(target.join("musterbook/SKILL.md").is_file());
     // user-scope targets resolve against $HOME (the test sets it to the temp dir)
     let (code, _, _) = run(&e, &["skill", "install", "--target", "claude-code"]);
     assert_eq!(code, 0);
     assert!(e
         ._d
         .path()
-        .join(".claude/skills/almanac/SKILL.md")
+        .join(".claude/skills/musterbook/SKILL.md")
         .is_file());
     let (code, _, _) = run(&e, &["skill", "install", "--target", "codex"]);
     assert_eq!(code, 0);
     assert!(e
         ._d
         .path()
-        .join(".agents/skills/almanac/SKILL.md")
+        .join(".agents/skills/musterbook/SKILL.md")
         .is_file());
     let (code, _, _) = run(&e, &["skill", "install", "--target", "cursor", "--dry-run"]);
     assert_eq!(code, 0);
     assert!(!e._d.path().join(".cursor").exists());
 
-    // installed into the store, Almanac's own MCP tools see it and doctor accepts it
+    // installed into the store, Musterbook's own MCP tools see it and doctor accepts it
     run(&e, &["init"]);
     assert_eq!(run(&e, &["skill", "install", "--target", "store"]).0, 0);
-    let (code, out, _) = run(&e, &["show", "almanac", "--json"]);
+    let (code, out, _) = run(&e, &["show", "musterbook", "--json"]);
     assert_eq!(code, 0, "{out}");
     assert_eq!(run(&e, &["doctor"]).0, 0);
     let r = mcp(
@@ -416,5 +419,8 @@ fn cli_skill_install_into_dir_and_into_the_store() {
     let skills = r[1]["result"]["structuredContent"]["skills"]
         .as_array()
         .unwrap();
-    assert!(skills.iter().any(|s| s["name"] == "almanac"), "{skills:?}");
+    assert!(
+        skills.iter().any(|s| s["name"] == "musterbook"),
+        "{skills:?}"
+    );
 }

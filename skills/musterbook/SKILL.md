@@ -1,15 +1,15 @@
 ---
-name: almanac
-description: Use the Almanac memory and skills store over MCP. Search and read it at the start of a task and whenever context is missing (preferences, past decisions, project facts, existing skills). Write or append only when the user explicitly asks or approves.
-tools: [almanac.memory.search, almanac.memory.read, almanac.skills.list, almanac.skills.read, almanac.memory.import_preview, almanac.memory.write, almanac.memory.append]
-approvals: [almanac.memory.write=ask, almanac.memory.append=ask]
+name: musterbook
+description: Use the Musterbook memory and skills store over MCP. Search and read it at the start of a task and whenever context is missing (preferences, past decisions, project facts, existing skills). Write or append only when the user explicitly asks or approves.
+tools: [musterbook.memory.search, musterbook.memory.read, musterbook.skills.list, musterbook.skills.read, musterbook.memory.import_preview, musterbook.memory.write, musterbook.memory.append]
+approvals: [musterbook.memory.write=ask, musterbook.memory.append=ask]
 version: 1.0.0
 tags: [memory, skills]
 schema: 1
 ---
-# Almanac: memory and skills
+# Musterbook: memory and skills
 
-Almanac is the user's durable memory: plain Markdown notes (facts, preferences, projects, people, decisions), plus skills and routines. You reach it through the `almanac` MCP server. Tool names may appear as `memory.search` or `memory_search` depending on the client.
+Musterbook is the user's durable memory: plain Markdown notes (facts, preferences, projects, people, decisions), plus skills and routines. You reach it through the `musterbook` MCP server. Tool names may appear as `memory.search` or `memory_search` depending on the client.
 
 ## Read freely, early and often
 
@@ -21,7 +21,7 @@ Reading is safe and cheap. Do it without asking.
 4. **Before writing a new skill or procedure**, call `skills.list`, then `skills.read` for any match. Reuse a skill instead of improvising.
 5. Use `scope: "all"` in `memory.search` to include skills, routines and plans.
 6. **Repository scope.** `memory.search` returns notes for the repository you are working in plus global notes; notes scoped to other repositories are left out. Pass `repo` (a git remote URL, a folder path, or `"."`) to pick a repository, or `repo: "all"` to search every note. Results show `repo_scope`, the repository ids that were used.
-7. **Kinds.** Besides `fact`, `preference`, `project`, `person` and `decision`, a note can be a `rule` (a standing instruction that `almanac sync` copies into each agent's own instruction file) or a `handoff` (a note one agent leaves for the next). Treat a `rule` as the user's standing instruction for that repository or for everything, and a `handoff` as context about where earlier work stopped.
+7. **Kinds.** Besides `fact`, `preference`, `project`, `person` and `decision`, a note can be a `rule` (a standing instruction that `musterbook sync` copies into each agent's own instruction file) or a `handoff` (a note one agent leaves for the next). Treat a `rule` as the user's standing instruction for that repository or for everything, and a `handoff` as context about where earlier work stopped.
 
 When memory shapes what you do, say so briefly and name the note (title or path) so the user can correct it.
 
@@ -56,8 +56,8 @@ No API keys, tokens, passwords, private keys or connection strings with credenti
 
 ## Synced rules are generated copies
 
-The blocks between `<!-- almanac:begin ... -->` and `<!-- almanac:end -->` in CLAUDE.md, AGENTS.md and Cursor rules are written by `almanac sync` from notes with `kind: rule`. If the user wants a rule changed, change the note in Almanac (with their OK), not the copy; hand edits there are flagged as drift. Running `almanac sync` is a command-line step for the user.
+The blocks between `<!-- musterbook:begin ... -->` and `<!-- musterbook:end -->` in CLAUDE.md, AGENTS.md and Cursor rules are written by `musterbook sync` from notes with `kind: rule`. If the user wants a rule changed, change the note in Musterbook (with their OK), not the copy; hand edits there are flagged as drift. Running `musterbook sync` is a command-line step for the user.
 
 ## Imports are a human step
 
-`memory.import_preview` shows a staged import plan (what is new, duplicate or in conflict). It is read-only. Applying an import is done by the user in a terminal with `almanac import apply`. Never try to apply one.
+`memory.import_preview` shows a staged import plan (what is new, duplicate or in conflict). It is read-only. Applying an import is done by the user in a terminal with `musterbook import apply`. Never try to apply one.

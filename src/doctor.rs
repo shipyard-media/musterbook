@@ -1,4 +1,4 @@
-//! `almanac doctor`: validate front matter against the shared schemas, find duplicates and orphans,
+//! `musterbook doctor`: validate front matter against the shared schemas, find duplicates and orphans,
 //! scan for secrets, and report stale index rows and leftover temp files.
 use crate::doc;
 use crate::error::Result;
@@ -309,7 +309,7 @@ pub fn run(store: &Store, fix: bool) -> Result<Vec<Finding>> {
             }
         }
     }
-    // leftover hidden temp files (.<name>.almanac-*.tmp, next to their target) from a crashed writer
+    // leftover hidden temp files (.<name>.musterbook-*.tmp, next to their target) from a crashed writer
     for p in store.leftover_temps() {
         let old = fs::metadata(&p)
             .and_then(|m| m.modified())

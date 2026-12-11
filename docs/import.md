@@ -1,13 +1,13 @@
 # Importing memories from other tools
 
-`almanac import` reads another tool's memory or rules, shows you what is new, what you already have and what disagrees, and writes only what you approve. Reviewing never changes your memory folder.
+`musterbook import` reads another tool's memory or rules, shows you what is new, what you already have and what disagrees, and writes only what you approve. Reviewing never changes your memory folder.
 
 ```
-almanac import <adapter> <path>      stage a plan and print the review (nothing is written)
-almanac import apply [PLAN]          write the NEW items of a plan (asks you to confirm)
-almanac import apply --only c-1a2b3c4d,c-9f8e7d6c [--resolve new-file|replace]
-almanac import show [PLAN] [--id c-1a2b3c4d]    review again, or one item in full
-almanac import list | clean | adapters
+musterbook import <adapter> <path>      stage a plan and print the review (nothing is written)
+musterbook import apply [PLAN]          write the NEW items of a plan (asks you to confirm)
+musterbook import apply --only c-1a2b3c4d,c-9f8e7d6c [--resolve new-file|replace]
+musterbook import show [PLAN] [--id c-1a2b3c4d]    review again, or one item in full
+musterbook import list | clean | adapters
 ```
 
 `--dry-run` on `import <adapter>` is the default and only mode. `apply --dry-run` lists what it would write.
@@ -22,7 +22,7 @@ almanac import list | clean | adapters
 | `mem0` (`json`, `jsonl`) | A Mem0 `get_all` / dashboard JSON export (`{"results": [...]}`) or a bare array, or JSON Lines. Any record with `memory`, `text`, `content` or `fact` is read. | One memory per record. `id` becomes the import key, `created_at`/`updated_at` are kept, `categories` and `metadata.type` choose tags and kind. Records that are expired or marked deleted are skipped. Schema-shaped exports from `create_memory_export` hold no memory text and are rejected. |
 | `markdown` (`md`, `basic-memory`, `obsidian`, `text`) | A folder of notes (Basic Memory, Obsidian, anything), or one `.md` / `.txt` file | A folder gives one memory per file: `title`, `tags`, `type`, `created`/`modified` come from front matter, Basic Memory's `permalink` is the import key, and the body (including observations and `[[links]]`) is kept as written. `.obsidian` and other dot folders are skipped. A single file is split by `--split auto\|bullets\|headings\|paragraphs\|file`; auto picks bullets for a pasted list, headings for a document with two or more `##`, else the whole file. |
 
-ChatGPT and Claude.ai: neither gives you a memory file. OpenAI documents no saved-memory file in its data export (the `conversations.json` in it holds chat transcripts), and Anthropic's own guidance for Claude is to have it write out its memories as text. Ask the assistant to list what it remembers, save the answer as a `.md` or `.txt` file and import it with `almanac import markdown`.
+ChatGPT and Claude.ai: neither gives you a memory file. OpenAI documents no saved-memory file in its data export (the `conversations.json` in it holds chat transcripts), and Anthropic's own guidance for Claude is to have it write out its memories as text. Ask the assistant to list what it remembers, save the answer as a `.md` or `.txt` file and import it with `musterbook import markdown`.
 
 ## How each candidate is classified
 
@@ -54,7 +54,7 @@ Refused items show only the kind of finding, the field and the line. The text is
 
 ## Applying
 
-`almanac import apply` is a human step. It prints what it will write and asks `proceed? [y/N]`. Without a terminal it refuses unless you pass `--yes`. There is no MCP tool that applies an import.
+`musterbook import apply` is a human step. It prints what it will write and asks `proceed? [y/N]`. Without a terminal it refuses unless you pass `--yes`. There is no MCP tool that applies an import.
 
 - New files go under `memory/imports/<adapter>/...` and never overwrite anything: a taken path gets `-2`, `-3`.
 - Each note gets `source: import:<adapter>`, `imported_from: <stable key>` (so a re-import of changed text shows up as a conflict, not a duplicate), a tag `imported`, and the original `created` / `updated` when the source knew them. File-based sources fall back to the file's modified time. You can move or rename the files freely; the `mem_` id stays.
@@ -62,7 +62,7 @@ Refused items show only the kind of finding, the field and the line. The text is
 - The store is checked again at apply time. An item that became a duplicate is skipped.
 - A plan can be applied more than once; items already written are skipped.
 
-Plans are staged in the cache folder (`<cache>/Almanac/<root hash>/import/imp_*.json`, readable only by you), not in your memory folder. They are disposable: delete the cache and nothing in your notes changes. `almanac import clean` removes them.
+Plans are staged in the cache folder (`<cache>/Musterbook/<root hash>/import/imp_*.json`, readable only by you), not in your memory folder. They are disposable: delete the cache and nothing in your notes changes. `musterbook import clean` removes them.
 
 ## For agents
 

@@ -1,4 +1,4 @@
-//! `almanac import`: bring memories in from other tools, review them, then apply.
+//! `musterbook import`: bring memories in from other tools, review them, then apply.
 //!
 //! Flow: `preview` parses the source with an adapter, runs every candidate through the secret
 //! tripwire, classifies it against the store (new / duplicate / near duplicate / conflict) and
@@ -152,7 +152,7 @@ pub fn load_plan(store: &Store, id: Option<&str>) -> Result<Plan> {
     let pick = match id {
         None | Some("latest") => plans.first().map(|p| p.0.clone()).ok_or_else(|| {
             Error::NotFound(
-                "no staged import plan; run `almanac import <adapter> <path>` first".into(),
+                "no staged import plan; run `musterbook import <adapter> <path>` first".into(),
             )
         })?,
         Some(k) => {
@@ -172,7 +172,7 @@ pub fn load_plan(store: &Store, id: Option<&str>) -> Result<Plan> {
     let plan: Plan = serde_json::from_str(&t)?;
     if plan.version > PLAN_VERSION {
         return Err(Error::Invalid(format!(
-            "plan {pick} was made by a newer Almanac (plan version {})",
+            "plan {pick} was made by a newer Musterbook (plan version {})",
             plan.version
         )));
     }
@@ -685,7 +685,7 @@ fn clip(s: &str, max_lines: usize) -> String {
         return s.trim_end().to_string();
     }
     format!(
-        "{}\n... ({} more lines; `almanac import show --id <id>`)",
+        "{}\n... ({} more lines; `musterbook import show --id <id>`)",
         lines[..max_lines].join("\n"),
         lines.len() - max_lines
     )
@@ -803,7 +803,7 @@ pub fn render_text(plan: &Plan, full: bool) -> String {
     }
     let n_new = plan.count(Class::New);
     o.push_str(&format!(
-        "\nnext:\n  almanac import apply {}            write the {n_new} NEW item(s)\n  almanac import apply {} --only <id>[,<id>] [--resolve new-file|replace]   pick items, incl. near-duplicates and conflicts\n",
+        "\nnext:\n  musterbook import apply {}            write the {n_new} NEW item(s)\n  musterbook import apply {} --only <id>[,<id>] [--resolve new-file|replace]   pick items, incl. near-duplicates and conflicts\n",
         plan.id, plan.id
     ));
     o
@@ -839,6 +839,6 @@ pub fn summary_json(plan: &Plan, include_diffs: bool, max_items: usize) -> Value
         "counts": plan.counts(), "total": plan.items.len(), "shown": items.len(), "applied": plan.applied.len(),
         "skipped": plan.skipped.len(),
         "items": items,
-        "note": "Read-only. Applying an import is a human step: `almanac import apply` in a terminal."
+        "note": "Read-only. Applying an import is a human step: `musterbook import apply` in a terminal."
     })
 }
