@@ -1,16 +1,16 @@
 #!/bin/sh
-# Seed a throwaway Almanac store with generic sample content for screenshots and manual testing.
-# Usage: scripts/seed-demo.sh [ALMANAC_BIN]   (store: $ALMANAC_HOME, default /tmp/almanac-demo)
+# Seed a throwaway Musterbook store with generic sample content for screenshots and manual testing.
+# Usage: scripts/seed-demo.sh [MUSTERBOOK_BIN]   (store: $MUSTERBOOK_HOME, default /tmp/musterbook-demo)
 set -eu
-A="${1:-almanac}"
-export ALMANAC_HOME="${ALMANAC_HOME:-/tmp/almanac-demo}"
-DEMO_REPO="${DEMO_REPO:-/tmp/almanac-demo-repo}"
-IN="/tmp/almanac-demo-inputs"
-rm -rf "$ALMANAC_HOME" "$DEMO_REPO" "$IN"
+A="${1:-musterbook}"
+export MUSTERBOOK_HOME="${MUSTERBOOK_HOME:-/tmp/musterbook-demo}"
+DEMO_REPO="${DEMO_REPO:-/tmp/musterbook-demo-repo}"
+IN="/tmp/musterbook-demo-inputs"
+rm -rf "$MUSTERBOOK_HOME" "$DEMO_REPO" "$IN"
 "$A" init >/dev/null
 "$A" import clean >/dev/null 2>&1 || true
 "$A" reindex >/dev/null 2>&1 || true
-M="$ALMANAC_HOME/memory"
+M="$MUSTERBOOK_HOME/memory"
 mkdir -p "$M/projects" "$M/decisions" "$M/preferences" "$M/rules" "$M/handoffs" "$M/facts"
 
 note() { # path title kind tags agent source created updated id [extra] -- body
@@ -109,13 +109,13 @@ Staging deploys from `main` after every merge. Database snapshots refresh nightl
 B
 
 # skills
-mkdir -p "$ALMANAC_HOME/skills/release-notes" "$ALMANAC_HOME/skills/code-review" "$ALMANAC_HOME/skills/triage-issues"
-cat > "$ALMANAC_HOME/skills/release-notes/SKILL.md" <<'B'
+mkdir -p "$MUSTERBOOK_HOME/skills/release-notes" "$MUSTERBOOK_HOME/skills/code-review" "$MUSTERBOOK_HOME/skills/triage-issues"
+cat > "$MUSTERBOOK_HOME/skills/release-notes/SKILL.md" <<'B'
 ---
 name: release-notes
 description: Draft release notes from merged pull requests since the last tag, grouped by area.
 version: 1.2.0
-tools: [git.log, github.pulls.list, almanac.memory.search]
+tools: [git.log, github.pulls.list, musterbook.memory.search]
 approvals: [github.release.create=ask]
 schema: 1
 ---
@@ -126,12 +126,12 @@ schema: 1
 3. Group them by area: API, Web, Infrastructure.
 4. Flag anything that needs a human decision at the top.
 B
-cat > "$ALMANAC_HOME/skills/code-review/SKILL.md" <<'B'
+cat > "$MUSTERBOOK_HOME/skills/code-review/SKILL.md" <<'B'
 ---
 name: code-review
 description: Review a pull request for correctness, tests and readability, and leave inline suggestions.
 version: 0.4.0
-tools: [github.pulls.get, github.pulls.review, almanac.memory.search]
+tools: [github.pulls.get, github.pulls.review, musterbook.memory.search]
 approvals: [github.pulls.review=ask]
 schema: 1
 ---
@@ -139,7 +139,7 @@ schema: 1
 
 Read the diff end to end before commenting. Check that new behavior has tests, then look for naming and readability issues.
 B
-cat > "$ALMANAC_HOME/skills/triage-issues/SKILL.md" <<'B'
+cat > "$MUSTERBOOK_HOME/skills/triage-issues/SKILL.md" <<'B'
 ---
 name: triage-issues
 description: Label new issues, ask for missing repro steps, and close duplicates with a link.
@@ -154,7 +154,7 @@ For each new issue: add an area label, ask for repro steps if missing, and close
 B
 
 # routines
-cat > "$ALMANAC_HOME/routines/release-notes-thursday.md" <<'B'
+cat > "$MUSTERBOOK_HOME/routines/release-notes-thursday.md" <<'B'
 ---
 name: release-notes-thursday
 schedule: "0 15 * * 4"
@@ -166,7 +166,7 @@ schema: 1
 ---
 Draft the release notes for this train and post them for review.
 B
-cat > "$ALMANAC_HOME/routines/morning-triage.md" <<'B'
+cat > "$MUSTERBOOK_HOME/routines/morning-triage.md" <<'B'
 ---
 name: morning-triage
 schedule: "30 8 * * 1-5"
@@ -239,4 +239,4 @@ note rules/orbit-migrations.md "Orbit migrations are forward-only" rule "rule, o
 Never edit a migration that has shipped. Add a new one instead.
 B
 "$A" reindex >/dev/null
-echo "seeded $ALMANAC_HOME (repo: $DEMO_REPO)"
+echo "seeded $MUSTERBOOK_HOME (repo: $DEMO_REPO)"
