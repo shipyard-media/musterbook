@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "urn:almanac:schema:1:memory-frontmatter",
+  "$id": "urn:musterbook:schema:1:memory-frontmatter",
   "title": "memory/**/*.md front matter",
   "description": "Fields and the kind enum are from the contract page; agent, repo, links, supersedes, and the kinds rule and handoff are PROPOSED. Unknown keys are allowed and preserved.",
   "type": "object",
@@ -19,7 +19,7 @@
     },
     "id": {
       "$ref": "urn:skipper:schema:1:common#/$defs/memId",
-      "description": "Stable identity; survives rename. Almanac generates mem_ + 26-char ULID."
+      "description": "Stable identity; survives rename. Musterbook generates mem_ + 26-char ULID."
     },
     "kind": {
       "enum": [
@@ -31,7 +31,7 @@
         "rule",
         "handoff"
       ],
-      "description": "The first five are the contract kinds. rule and handoff are PROPOSED Almanac extensions: rule = a standing instruction that `almanac sync` copies into each agent's own file; handoff = a note one agent leaves for the next. A reader that only knows the contract kinds should treat them as fact. For a contract-only store, use kind: preference with the tag rule instead."
+      "description": "The first five are the contract kinds. rule and handoff are PROPOSED Musterbook extensions: rule = a standing instruction that `musterbook sync` copies into each agent's own file; handoff = a note one agent leaves for the next. A reader that only knows the contract kinds should treat them as fact. For a contract-only store, use kind: preference with the tag rule instead."
     },
     "title": {
       "type": "string",
@@ -43,10 +43,10 @@
     },
     "updated": {
       "$ref": "urn:skipper:schema:1:common#/$defs/timestamp",
-      "description": "Time of the last Almanac (agent, MCP or CLI) write. Human edits in Hashmark do not change it; use the file mtime for those."
+      "description": "Time of the last Musterbook (agent, MCP or CLI) write. Human edits in Hashmark do not change it; use the file mtime for those."
     },
     "source": {
-      "$ref": "urn:almanac:schema:1:almanac-common#/$defs/source"
+      "$ref": "urn:musterbook:schema:1:musterbook-common#/$defs/source"
     },
     "agent": {
       "type": "string",
@@ -67,7 +67,7 @@
       ]
     },
     "tags": {
-      "$ref": "urn:almanac:schema:1:almanac-common#/$defs/tags"
+      "$ref": "urn:musterbook:schema:1:musterbook-common#/$defs/tags"
     },
     "links": {
       "type": "array",
@@ -81,7 +81,7 @@
       "$ref": "urn:skipper:schema:1:common#/$defs/memId"
     },
     "last_source": {
-      "$ref": "urn:almanac:schema:1:almanac-common#/$defs/source",
+      "$ref": "urn:musterbook:schema:1:musterbook-common#/$defs/source",
       "description": "Optional, flat. Who made the latest append (same allowed values as source). source stays the original provenance and is not changed by append."
     }
   }

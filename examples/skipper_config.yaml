@@ -1,10 +1,10 @@
-# Skipper config excerpt (optional integration). Almanac is a first-party host-trust MCP server
-# and uses ~/Almanac by default, independent of where Skipper keeps its own files.
+# Skipper config excerpt (optional integration). Musterbook is a first-party host-trust MCP server
+# and uses ~/Musterbook by default, independent of where Skipper keeps its own files.
 tools:
   mcp_servers:
-    almanac: { command: "almanac", args: ["mcp"], trust: host }
+    musterbook: { command: "musterbook", args: ["mcp"], trust: host }
 
-# To let Almanac search Skipper's plans, add this to ~/Almanac/.almanac.toml
+# To let Musterbook search Skipper's plans, add this to ~/Musterbook/.musterbook.toml
 # (Skipper's plans folder defaults to ~/Skipper/plans, or $SKIPPER_HOME/plans):
 #
 #   [[extra_roots]]

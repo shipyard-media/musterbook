@@ -56,7 +56,7 @@ pub struct Parsed {
 pub struct ParseOpts {
     /// `markdown` adapter on a single file: auto | file | bullets | headings.
     pub split: Option<String>,
-    /// Stamp every candidate (used by `almanac sync --import-drift`): kind, extra tags, repo scope,
+    /// Stamp every candidate (used by `musterbook sync --import-drift`): kind, extra tags, repo scope,
     /// the folder under memory/ to plan them into, and the `import:<label>` source.
     pub stamp: Option<Stamp>,
 }

@@ -1,14 +1,14 @@
 //! Preview, classify, stage and apply against a real store folder.
-use almanac::import::adapters::ParseOpts;
-use almanac::import::classify::Class;
-use almanac::import::{self, ApplyOpts, Resolve};
-use almanac::paths::Env;
-use almanac::store::{Store, WriteReq};
+use musterbook::import::adapters::ParseOpts;
+use musterbook::import::classify::Class;
+use musterbook::import::{self, ApplyOpts, Resolve};
+use musterbook::paths::Env;
+use musterbook::store::{Store, WriteReq};
 use std::path::{Path, PathBuf};
 
 fn store() -> (tempfile::TempDir, Store) {
     let d = tempfile::tempdir().unwrap();
-    let s = Store::open_with_env(d.path().join("Almanac"), &Env::default())
+    let s = Store::open_with_env(d.path().join("Musterbook"), &Env::default())
         .with_cache_base(d.path().join("cache"));
     s.init().unwrap();
     (d, s)
@@ -31,7 +31,7 @@ fn mem(s: &Store, title: &str, body: &str, path: &str) -> String {
     .path
 }
 
-fn class_of<'a>(p: &'a import::Plan, title_part: &str) -> &'a almanac::import::Item {
+fn class_of<'a>(p: &'a import::Plan, title_part: &str) -> &'a musterbook::import::Item {
     p.items
         .iter()
         .find(|i| i.title.contains(title_part))
@@ -211,7 +211,7 @@ fn apply_writes_only_new_with_source_timestamps_and_valid_front_matter() {
     assert_eq!(d.body.trim(), "Moved to Portland from Seattle in 2024");
 
     // doctor accepts everything that was written
-    let f = almanac::doctor::run(&s, false).unwrap();
+    let f = musterbook::doctor::run(&s, false).unwrap();
     assert!(!f.iter().any(|x| x.severity == "error"), "{f:?}");
     // searchable straight away
     let hits = s.search("Portland", &Default::default()).unwrap();

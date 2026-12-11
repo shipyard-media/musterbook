@@ -1,13 +1,13 @@
 # Sync: one set of rules for every coding agent
 
-`almanac sync` keeps your standing rules in one place (Almanac) and writes a copy into the file each
-coding agent already reads. You edit the rules in Almanac; the copies are generated. See
+`musterbook sync` keeps your standing rules in one place (Musterbook) and writes a copy into the file each
+coding agent already reads. You edit the rules in Musterbook; the copies are generated. See
 [Multiple agents in DESIGN.md](../DESIGN.md#14-multiple-agents-dec-11) for the design.
 
 ## What each tool reads
 
 Checked against each tool's own documentation in December 2026. Tools change; re-check before relying
-on a path. Anything marked **unverified** is not assumed to be true by Almanac: the file can be chosen
+on a path. Anything marked **unverified** is not assumed to be true by Musterbook: the file can be chosen
 with `--path`, or `dir:<path>` can write a plain Markdown copy wherever you point it.
 
 | Tool | Instructions in a repo | Instructions for everything (user level) | Skills folder | MCP config | Agent Skills (`SKILL.md`) |
@@ -22,8 +22,8 @@ Consequences for the defaults:
 
 - One repo `AGENTS.md` reaches Codex, Grok Build, Cursor and T3 Code (when it drives Codex). Claude Code
   gets `CLAUDE.md`, because it skips `AGENTS.md` once a `CLAUDE.md` exists.
-- Cursor's `.cursor/rules/almanac.mdc` is not read by Grok Build's Terminal UI, so Grok Build relies on
-  `AGENTS.md` (or a plain `.md` in `.grok/rules/`, which you can choose with `--path grok-build=.grok/rules/almanac.md`).
+- Cursor's `.cursor/rules/musterbook.mdc` is not read by Grok Build's Terminal UI, so Grok Build relies on
+  `AGENTS.md` (or a plain `.md` in `.grok/rules/`, which you can choose with `--path grok-build=.grok/rules/musterbook.md`).
 - T3 Code needs no target of its own. `--target t3-code` means `claude-code` and `codex`.
 - When both `CLAUDE.md` and `AGENTS.md` are synced, Grok Build reads both and sees the repo rules twice.
   Cursor sees them twice too when `AGENTS.md` exists. It is harmless, only longer context; `sync` prints a note.
@@ -45,11 +45,11 @@ Consequences for the defaults:
 **Assumed, not verified:**
 
 - The exact name of a global instruction *file* directly in `~/.grok/` (for example `~/.grok/AGENTS.md`).
-  The docs say "global rules in `~/.grok/`" and document `~/.grok/rules/*.md`. Almanac therefore writes the
-  user-level copy to `~/.grok/rules/almanac.md`, which is documented as always scanned.
+  The docs say "global rules in `~/.grok/`" and document `~/.grok/rules/*.md`. Musterbook therefore writes the
+  user-level copy to `~/.grok/rules/musterbook.md`, which is documented as always scanned.
 - Grok Build has two surfaces. The Terminal UI behaves as above. The Agents Window (desktop) uses
   `.cursor/rules/*.mdc`, `AGENTS.md` and `.cursor/mcp.json` ([Rules in the Agents Window](https://cursor.com/docs/context/rules)
-  is the page it renders). Sync writes both `.cursor/rules/almanac.mdc` (cursor target) and `AGENTS.md`,
+  is the page it renders). Sync writes both `.cursor/rules/musterbook.mdc` (cursor target) and `AGENTS.md`,
   so both surfaces are covered.
 - Whether Grok Build loads project rules before folder trust is granted: the repository docs say startup
   loading requires folder trust (`--trust` or an interactive grant).
@@ -66,8 +66,8 @@ Consequences for the defaults:
 A rule is a memory note with `kind: rule`, or with the tag `rule`. Add one with:
 
 ```sh
-almanac add memory "Run tests before committing" --kind rule --body "Run the tests before every commit."
-almanac add memory "Use the repo's test runner" --kind rule --repo . --body "Use make test here."
+musterbook add memory "Run tests before committing" --kind rule --body "Run the tests before every commit."
+musterbook add memory "Use the repo's test runner" --kind rule --repo . --body "Use make test here."
 ```
 
 - No `repo` key: the rule is **global** and goes to every tool's user-level file (and to Cursor's repo `.mdc`,
@@ -83,10 +83,10 @@ almanac add memory "Use the repo's test runner" --kind rule --repo . --body "Use
 |---|---|---|---|---|
 | `claude-code` | `CLAUDE.md` | `~/.claude/CLAUDE.md` | `.claude/skills/` | `~/.claude/skills/` |
 | `codex` | `AGENTS.md` | `~/.codex/AGENTS.md` | `.agents/skills/` | `~/.agents/skills/` |
-| `cursor` | `.cursor/rules/almanac.mdc` (`alwaysApply: true`) | none: the repo file carries global rules | `.cursor/skills/` | `~/.cursor/skills/` |
-| `grok-build` | `AGENTS.md` (shared with `codex`) | `~/.grok/rules/almanac.md` | `.grok/skills/` | `~/.grok/skills/` |
+| `cursor` | `.cursor/rules/musterbook.mdc` (`alwaysApply: true`) | none: the repo file carries global rules | `.cursor/skills/` | `~/.cursor/skills/` |
+| `grok-build` | `AGENTS.md` (shared with `codex`) | `~/.grok/rules/musterbook.md` | `.grok/skills/` | `~/.grok/skills/` |
 | `t3-code` | same as `claude-code` and `codex` | same | same | same |
-| `dir:<path>` | `<path>/almanac.md` (global and repo rules) | | | |
+| `dir:<path>` | `<path>/musterbook.md` (global and repo rules) | | | |
 
 `CODEX_HOME` and `GROK_HOME` move the Codex and Grok Build folders. Each target is one row in
 `src/sync/targets.rs`; `--path <target>=<file>` picks another repo-relative file for one run.
@@ -100,13 +100,13 @@ in the repo also gets its user-level file). `--scope repo|global|both` limits wh
 ## The managed block
 
 ```markdown
-<!-- almanac:begin v1 hash=0123456789abcdef -->
-<!-- Generated by `almanac sync` ... -->
+<!-- musterbook:begin v1 hash=0123456789abcdef -->
+<!-- Generated by `musterbook sync` ... -->
 
 ## Run tests before committing
 
 Run the tests before every commit.
-<!-- almanac:end -->
+<!-- musterbook:end -->
 ```
 
 - Sync writes only between the two markers. Text outside them is copied byte for byte, and a block is
@@ -115,20 +115,20 @@ Run the tests before every commit.
   edited it by hand: that is **drift**.
 - Markers inside fenced code blocks are ignored. A broken block (no end marker, two blocks, or a newer
   version) is reported and never modified.
-- The file Almanac owns entirely, `.cursor/rules/almanac.mdc`, gets Cursor's front matter once when it is
+- The file Musterbook owns entirely, `.cursor/rules/musterbook.mdc`, gets Cursor's front matter once when it is
   created and then a managed block like the others, so hand edits anywhere in it are caught as drift.
 - Symlinked files are never written through.
 
 ## Commands
 
 ```sh
-almanac sync --status          # each target, its file, and in sync / out of date / drifted / missing
-almanac sync --dry-run         # show the diff; write nothing
-almanac sync                   # write the blocks for detected tools
-almanac sync --target cursor --target grok-build
-almanac sync --all --scope global
-almanac sync --import-drift    # keep hand edits: stage them as an import plan
-almanac sync --force           # replace hand-edited blocks (the edits are lost)
+musterbook sync --status          # each target, its file, and in sync / out of date / drifted / missing
+musterbook sync --dry-run         # show the diff; write nothing
+musterbook sync                   # write the blocks for detected tools
+musterbook sync --target cursor --target grok-build
+musterbook sync --all --scope global
+musterbook sync --import-drift    # keep hand edits: stage them as an import plan
+musterbook sync --force           # replace hand-edited blocks (the edits are lost)
 ```
 
 Sync exits 1 when a file was left alone because of drift, or a file could not be managed.
@@ -142,9 +142,9 @@ When a block was edited by hand, sync leaves it alone and tells you. Two ways fo
 
 - `--import-drift` stages the edited text as an import plan. Each `##` section becomes a candidate with
   `kind: rule`, and the importer compares it with your notes: new, duplicate, near duplicate or conflict.
-  Review with `almanac import show`, then apply with `almanac import apply` (new sections) or
-  `almanac import apply --only <id> --resolve replace` (a changed rule updates its note). Then run
-  `almanac sync` to rewrite the block from the store.
+  Review with `musterbook import show`, then apply with `musterbook import apply` (new sections) or
+  `musterbook import apply --only <id> --resolve replace` (a changed rule updates its note). Then run
+  `musterbook sync` to rewrite the block from the store.
 - `--force` overwrites the block with what the store says.
 
 If the store changed *and* the block was edited, the block still counts as drifted and is left alone.
@@ -152,23 +152,23 @@ If the store changed *and* the block was edited, the block still counts as drift
 ## Skills everywhere
 
 ```sh
-almanac skill install --all                 # every skill in the store, into each tool found on this machine
-almanac skill install --all --target grok-build --target cursor
-almanac skill install --all --link          # symlink each skill folder back to the store instead of copying
-almanac skill install --all --scope project # the repo's skills folders
+musterbook skill install --all                 # every skill in the store, into each tool found on this machine
+musterbook skill install --all --target grok-build --target cursor
+musterbook skill install --all --link          # symlink each skill folder back to the store instead of copying
+musterbook skill install --all --scope project # the repo's skills folders
 ```
 
-`--all` installs every skill under `skills/` plus the bundled Almanac skill (unless the store has its own
-`almanac`). Copies are create-only unless `--force`, keep other files in the folder, and never follow
+`--all` installs every skill under `skills/` plus the bundled Musterbook skill (unless the store has its own
+`musterbook`). Copies are create-only unless `--force`, keep other files in the folder, and never follow
 symlinks. `--link` points the tool's `<skills>/<name>` at the store folder, so an edit shows up
 everywhere; it refuses to replace a real folder. The bundled skill has no folder in the store, so it is copied.
 
 ## Repo scoping in search
 
-`almanac.memory.search` accepts `repo`: a git remote URL, a path, `.` for the server's working folder, or
+`musterbook.memory.search` accepts `repo`: a git remote URL, a path, `.` for the server's working folder, or
 `all`. Without it, the repository around the server's working folder is used (a client usually starts the
 server in the project folder), and results are that repository's notes plus global notes. With no working
-folder known, nothing is filtered. Skills, routines and plans are never filtered. `almanac search --repo .`
+folder known, nothing is filtered. Skills, routines and plans are never filtered. `musterbook search --repo .`
 does the same on the command line.
 
 ## Limits

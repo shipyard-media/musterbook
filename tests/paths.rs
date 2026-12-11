@@ -1,10 +1,10 @@
 //! Root, cache and extra-root resolution, and "delete the cache, rebuild, same results".
 mod common;
-use almanac::doctor;
-use almanac::index::SearchOpts;
-use almanac::paths::{self, Env};
-use almanac::store::Store;
 use common::*;
+use musterbook::doctor;
+use musterbook::index::SearchOpts;
+use musterbook::paths::{self, Env};
+use musterbook::store::Store;
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -17,14 +17,14 @@ fn env() -> Env {
 }
 
 #[test]
-fn root_defaults_to_home_almanac_and_flags_win_over_env() {
+fn root_defaults_to_home_musterbook_and_flags_win_over_env() {
     let e = env();
     assert_eq!(
         paths::resolve_root(None, &e),
-        PathBuf::from("/Users/alex/Almanac")
+        PathBuf::from("/Users/alex/Musterbook")
     );
     let e2 = Env {
-        almanac_home: Some(PathBuf::from("/srv/notes")),
+        musterbook_home: Some(PathBuf::from("/srv/notes")),
         ..env()
     };
     assert_eq!(paths::resolve_root(None, &e2), PathBuf::from("/srv/notes"));
@@ -34,7 +34,7 @@ fn root_defaults_to_home_almanac_and_flags_win_over_env() {
     );
     // ~ is expanded
     let e3 = Env {
-        almanac_home: Some(PathBuf::from("~/Notes")),
+        musterbook_home: Some(PathBuf::from("~/Notes")),
         ..env()
     };
     assert_eq!(
@@ -43,12 +43,12 @@ fn root_defaults_to_home_almanac_and_flags_win_over_env() {
     );
     // an empty variable counts as unset
     let e4 = Env {
-        almanac_home: None,
+        musterbook_home: None,
         ..env()
     };
     assert_eq!(
         paths::resolve_root(None, &e4),
-        PathBuf::from("/Users/alex/Almanac")
+        PathBuf::from("/Users/alex/Musterbook")
     );
 }
 
@@ -57,20 +57,20 @@ fn cache_defaults_to_platform_cache_and_is_keyed_by_root() {
     let e = env();
     assert_eq!(
         paths::cache_base(&e),
-        PathBuf::from("/Users/alex/Library/Caches/Almanac")
+        PathBuf::from("/Users/alex/Library/Caches/Musterbook")
     );
     let e2 = Env {
-        almanac_cache: Some(PathBuf::from("/var/cache/alm")),
+        musterbook_cache: Some(PathBuf::from("/var/cache/alm")),
         ..env()
     };
     assert_eq!(paths::cache_base(&e2), PathBuf::from("/var/cache/alm"));
     let base = paths::cache_base(&e);
-    let a = paths::root_cache_dir(&base, Path::new("/Users/alex/Almanac"));
+    let a = paths::root_cache_dir(&base, Path::new("/Users/alex/Musterbook"));
     let b = paths::root_cache_dir(&base, Path::new("/Users/alex/Other"));
     assert_ne!(a, b, "different roots get different caches");
     assert_eq!(
         a,
-        paths::root_cache_dir(&base, Path::new("/Users/alex/x/../Almanac/")),
+        paths::root_cache_dir(&base, Path::new("/Users/alex/x/../Musterbook/")),
         "same root, same cache"
     );
     assert_eq!(a.parent().unwrap(), base);
@@ -83,23 +83,25 @@ fn cache_defaults_to_platform_cache_and_is_keyed_by_root() {
         ..Default::default()
     });
     if cfg!(target_os = "macos") {
-        assert!(p.ends_with("Library/Caches/Almanac"), "{p:?}");
+        assert!(p.ends_with("Library/Caches/Musterbook"), "{p:?}");
     } else if let Some(c) = dirs::cache_dir() {
-        assert_eq!(p, c.join("Almanac"));
+        assert_eq!(p, c.join("Musterbook"));
     }
 }
 
 #[test]
-fn cli_uses_almanac_home_and_almanac_cache_and_ignores_old_variables() {
+fn cli_uses_musterbook_home_and_musterbook_cache_and_ignores_old_variables() {
     let d = tempfile::tempdir().unwrap();
     let home = d.path().join("home-root");
     let cache = d.path().join("cache");
-    let out = std::process::Command::new(env!("CARGO_BIN_EXE_almanac"))
+    let out = std::process::Command::new(env!("CARGO_BIN_EXE_musterbook"))
         .arg("paths")
         .arg("--json")
         .env("HOME", d.path())
-        .env("ALMANAC_HOME", &home)
-        .env("ALMANAC_CACHE", &cache)
+        .env("MUSTERBOOK_HOME", &home)
+        .env("MUSTERBOOK_CACHE", &cache)
+        .env("ALMANAC_HOME", d.path().join("old-home"))
+        .env("ALMANAC_CACHE", d.path().join("old-cache"))
         .env("SHIPYARD_HOME", d.path().join("old"))
         .output()
         .unwrap();
@@ -115,36 +117,51 @@ fn cli_uses_almanac_home_and_almanac_cache_and_ignores_old_variables() {
         "{v}"
     );
 
-    // --root beats ALMANAC_HOME
+    // --root beats MUSTERBOOK_HOME
     let flag = d.path().join("flag-root");
-    let out = std::process::Command::new(env!("CARGO_BIN_EXE_almanac"))
+    let out = std::process::Command::new(env!("CARGO_BIN_EXE_musterbook"))
         .arg("--root")
         .arg(&flag)
         .args(["paths", "--json"])
         .env("HOME", d.path())
-        .env("ALMANAC_HOME", &home)
-        .env("ALMANAC_CACHE", &cache)
+        .env("MUSTERBOOK_HOME", &home)
+        .env("MUSTERBOOK_CACHE", &cache)
         .output()
         .unwrap();
     let v: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
     assert_eq!(v["root"].as_str().unwrap(), flag.to_str().unwrap());
 
-    // default root is ~/Almanac, default cache under the platform cache dir
-    let out = std::process::Command::new(env!("CARGO_BIN_EXE_almanac"))
+    // default root is ~/Musterbook, default cache under the platform cache dir
+    let out = std::process::Command::new(env!("CARGO_BIN_EXE_musterbook"))
         .args(["paths", "--json"])
         .env("HOME", d.path())
-        .env_remove("ALMANAC_HOME")
-        .env_remove("ALMANAC_CACHE")
+        .env_remove("MUSTERBOOK_HOME")
+        .env_remove("MUSTERBOOK_CACHE")
+        .env("ALMANAC_HOME", d.path().join("old-home"))
+        .env("ALMANAC_CACHE", d.path().join("old-cache"))
+        .env("SHIPYARD_HOME", d.path().join("old"))
         .env("XDG_CACHE_HOME", d.path().join("xdg"))
         .output()
         .unwrap();
     let v: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
     assert_eq!(
         v["root"].as_str().unwrap(),
-        d.path().join("Almanac").to_str().unwrap()
+        d.path().join("Musterbook").to_str().unwrap()
     );
+    let cache_path = Path::new(v["cache"].as_str().unwrap());
     assert!(
-        !d.path().join("Almanac").exists(),
+        !cache_path.starts_with(d.path().join("old-cache")),
+        "ALMANAC_CACHE must be ignored: {v}"
+    );
+    // macOS uses ~/Library/Caches and does not read XDG_CACHE_HOME. Linux does.
+    let cache_base = if cfg!(target_os = "macos") {
+        d.path().join("Library/Caches/Musterbook")
+    } else {
+        d.path().join("xdg/Musterbook")
+    };
+    assert!(cache_path.starts_with(&cache_base), "{v}");
+    assert!(
+        !d.path().join("Musterbook").exists(),
         "paths does not create anything"
     );
 }
@@ -184,7 +201,7 @@ fn extra_roots_index_plans_read_only_from_config_file_and_env() {
         .iter()
         .all(|h| !h.0.starts_with("plans/")));
 
-    // extra-root fixture, configured through .almanac.toml
+    // extra-root fixture, configured through .musterbook.toml
     let plans = d.path().join("Skipper").join("plans");
     copy_tree(Path::new("fixtures/extra-roots/plans"), &plans);
     let s2 = with_extra_plans(&d, &s.root, &plans);
@@ -201,7 +218,7 @@ fn extra_roots_index_plans_read_only_from_config_file_and_env() {
     let doc = s2.read("plan_01JF8R", &["memory"]).unwrap();
     assert_eq!(doc.path, "plans/2026-12-11-fix-billing.md");
     assert!(s2
-        .read("plans/2026-12-11-almanac-fixtures.md", &["plans"])
+        .read("plans/2026-12-11-musterbook-fixtures.md", &["plans"])
         .is_ok());
     // read-only: nothing writes into the extra root
     assert!(s2
@@ -213,7 +230,7 @@ fn extra_roots_index_plans_read_only_from_config_file_and_env() {
     let f = doctor::run(&s2, false).unwrap();
     assert!(f.iter().all(|x| x.severity != "error"), "{f:#?}");
 
-    // ALMANAC_EXTRA_ROOTS adds plan folders too (env passed explicitly, not via the process)
+    // MUSTERBOOK_EXTRA_ROOTS adds plan folders too (env passed explicitly, not via the process)
     let env = Env {
         extra_roots: Some(plans.to_str().unwrap().into()),
         ..Env::default()
@@ -224,7 +241,7 @@ fn extra_roots_index_plans_read_only_from_config_file_and_env() {
         1,
         "config + env pointing at the same folder are de-duplicated"
     );
-    fs::remove_file(s.root.join(".almanac.toml")).unwrap();
+    fs::remove_file(s.root.join(".musterbook.toml")).unwrap();
     let s4 = Store::open_with_env(&s.root, &env).with_cache_base(d.path().join("cache"));
     assert!(all_hits(&s4, "billing")
         .iter()
@@ -239,7 +256,7 @@ fn extra_roots_index_plans_read_only_from_config_file_and_env() {
         "{f:?}"
     );
     // a broken config is a doctor error
-    fs::write(s.root.join(".almanac.toml"), "[[extra_roots]\n").unwrap();
+    fs::write(s.root.join(".musterbook.toml"), "[[extra_roots]\n").unwrap();
     let s6 = Store::open(&s.root).with_cache_base(d.path().join("cache"));
     assert!(doctor::run(&s6, false)
         .unwrap()
@@ -257,7 +274,7 @@ fn two_extra_plan_roots_get_distinct_prefixes() {
     fs::write(a.join("one.md"), "# One\n\nquokka plan\n").unwrap();
     fs::write(b.join("one.md"), "# Two\n\nquokka plan\n").unwrap();
     fs::write(
-        s.root.join(".almanac.toml"),
+        s.root.join(".musterbook.toml"),
         format!(
             "[[extra_roots]]\npath = {:?}\n\n[[extra_roots]]\npath = {:?}\n",
             a.to_str().unwrap(),
@@ -290,7 +307,7 @@ fn delete_cache_rebuild_same_results_and_content_untouched() {
         "front matter",
         "release notes",
         "billing",
-        "almanac",
+        "musterbook",
         "weekly",
         "index",
         "reviewer",
@@ -353,7 +370,7 @@ fn writes_leave_no_temp_files_and_temps_are_hidden_siblings() {
     s.append_memory(&r.path, "more", "cli", None, None).unwrap();
     // a refused write (exists) also cleans up
     assert!(s
-        .write_memory(&almanac::store::WriteReq {
+        .write_memory(&musterbook::store::WriteReq {
             title: "Temp check".into(),
             body: "x".into(),
             source: "cli".into(),
@@ -365,12 +382,12 @@ fn writes_leave_no_temp_files_and_temps_are_hidden_siblings() {
         .map(|e| e.unwrap().file_name().to_string_lossy().to_string())
         .collect();
     assert_eq!(names, [r.path.trim_start_matches("memory/").to_string()]);
-    assert!(almanac::atomic::is_tmp_name(
-        ".temp-check.md.almanac-1-2-3.tmp"
+    assert!(musterbook::atomic::is_tmp_name(
+        ".temp-check.md.musterbook-1-2-3.tmp"
     ));
-    assert!(!almanac::atomic::is_tmp_name("temp-check.md"));
+    assert!(!musterbook::atomic::is_tmp_name("temp-check.md"));
     // a stale leftover is reported and removed by doctor --fix
-    let stale = s.root.join("memory/.temp-check.md.almanac-9-9-9.tmp");
+    let stale = s.root.join("memory/.temp-check.md.musterbook-9-9-9.tmp");
     fs::write(&stale, "partial").unwrap();
     let old = std::time::SystemTime::now() - std::time::Duration::from_secs(3600);
     fs::File::options()

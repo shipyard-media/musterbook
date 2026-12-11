@@ -2,7 +2,7 @@
 name: release-notes
 description: Draft release notes from merged pull requests since the last tag, grouped by area, and list anything that needs a human decision.
 version: 1.2.0
-tools: [almanac.memory.search, almanac.memory.read, hashmark.outline, git.*]
+tools: [musterbook.memory.search, musterbook.memory.read, hashmark.outline, git.*]
 approvals: [git.push=ask, mail.send=ask]
 policy: claude
 tags: [release, writing]

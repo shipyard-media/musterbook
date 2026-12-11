@@ -1,6 +1,6 @@
 # Contributing
 
-Thanks for helping. Almanac is early; open an issue before starting larger changes.
+Thanks for helping. Musterbook is early; open an issue before starting larger changes.
 
 ## Build and test
 

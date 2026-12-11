@@ -7,10 +7,10 @@ source: run_8fa2
 created: 2026-12-11T11:58:00-08:00
 updated: 2026-12-11T11:58:00-08:00
 confidence: medium
-links: [projects/almanac.md]
+links: [projects/musterbook.md]
 id: mem_01JF8QDECS0000000000000000
 schema: 1
 ---
-Almanac keeps its index in the user cache directory (`~/Library/Caches/Almanac` on macOS); skipperd keeps its `runs`, `events` and `approvals_cache` tables in its own index file.
+Musterbook keeps its index in the user cache directory (`~/Library/Caches/Musterbook` on macOS); skipperd keeps its `runs`, `events` and `approvals_cache` tables in its own index file.
 
-Reasons: one `PRAGMA user_version` per file, deleting Almanac's index must lose nothing, and per-event WAL writes would contend with Almanac's sync transactions.
+Reasons: one `PRAGMA user_version` per file, deleting Musterbook's index must lose nothing, and per-event WAL writes would contend with Musterbook's sync transactions.

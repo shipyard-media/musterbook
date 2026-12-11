@@ -36,9 +36,9 @@ pub fn hash_file(p: &Path) -> std::io::Result<Option<String>> {
 
 static COUNTER: AtomicU64 = AtomicU64::new(0);
 
-/// Hidden temp name in the target's own directory: `.<name>.almanac-<pid>-<nanos>-<n>.tmp`.
+/// Hidden temp name in the target's own directory: `.<name>.musterbook-<pid>-<nanos>-<n>.tmp`.
 /// Dot-prefixed, so the scanner, doctor and Hashmark's folder view skip it.
-pub const TMP_MARK: &str = ".almanac-";
+pub const TMP_MARK: &str = ".musterbook-";
 
 pub fn is_tmp_name(name: &str) -> bool {
     name.starts_with('.') && name.contains(TMP_MARK) && name.ends_with(".tmp")
@@ -120,7 +120,7 @@ pub fn write_atomic(target: &Path, data: &[u8], expect: &Expect) -> Result<Strin
     Ok(hash_bytes(data))
 }
 
-/// Advisory exclusive lock on a file, released on drop. Serialises Almanac writers across
+/// Advisory exclusive lock on a file, released on drop. Serialises Musterbook writers across
 /// threads and processes. Hashmark does not take it; compare-and-swap covers external edits.
 pub struct LockGuard(File);
 

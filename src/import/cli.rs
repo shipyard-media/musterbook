@@ -1,4 +1,4 @@
-//! Command line for `almanac import ...`. Kept here so main.rs only forwards.
+//! Command line for `musterbook import ...`. Kept here so main.rs only forwards.
 use super::adapters::{ParseOpts, ADAPTERS};
 use super::{apply, clean_plans, list_plans, load_plan, preview, render_text, ApplyOpts, Resolve};
 use crate::error::{Error, Result};
@@ -14,15 +14,15 @@ use std::path::PathBuf;
     subcommand_negates_reqs = true,
     after_help = "\
 Adapters: claude-code, agents-md, cursor, mem0 (also generic JSON/JSONL), markdown (also Basic Memory, Obsidian, pasted lists).
-`almanac import adapters` lists them with the inputs they accept.
+`musterbook import adapters` lists them with the inputs they accept.
 
 Review first, apply second:
-  almanac import claude-code ~/.claude        stage a plan and print the diff (writes nothing to your memory)
-  almanac import apply                        write the NEW items of the latest plan
-  almanac import apply --only c-1a2b3c4d --resolve replace"
+  musterbook import claude-code ~/.claude        stage a plan and print the diff (writes nothing to your memory)
+  musterbook import apply                        write the NEW items of the latest plan
+  musterbook import apply --only c-1a2b3c4d --resolve replace"
 )]
 pub struct ImportArgs {
-    /// Source adapter (see `almanac import adapters`)
+    /// Source adapter (see `musterbook import adapters`)
     #[arg(required = true)]
     pub adapter: Option<String>,
     /// File or folder to read

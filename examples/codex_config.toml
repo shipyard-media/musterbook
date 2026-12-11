@@ -1,7 +1,7 @@
 # ~/.codex/config.toml
-# Almanac uses ~/Almanac by default. To use another folder, add:
+# Musterbook uses ~/Musterbook by default. To use another folder, add:
 #   args = ["--root", "/Users/alex/Notes", "mcp"]
-# or env = { ALMANAC_HOME = "/Users/alex/Notes" }
-[mcp_servers.almanac]
-command = "/opt/homebrew/bin/almanac"
+# or env = { MUSTERBOOK_HOME = "/Users/alex/Notes" }
+[mcp_servers.musterbook]
+command = "/opt/homebrew/bin/musterbook"
 args = ["mcp"]

@@ -1,4 +1,4 @@
-//! `almanac sync`: Almanac stays the source of truth, and each agent tool's own instruction file
+//! `musterbook sync`: Musterbook stays the source of truth, and each agent tool's own instruction file
 //! gets a generated copy of your rules, inside a managed block (see `block`).
 //!
 //! What it never does: touch a byte outside the block, overwrite a block somebody edited by
@@ -291,7 +291,7 @@ pub fn plan(store: &Store, ctx: &Ctx, o: &Opts) -> Result<Planned> {
                 Spec {
                     targets: vec![s.name()],
                     scope: "dir",
-                    path: d.join("almanac.md"),
+                    path: d.join("musterbook.md"),
                     preamble: Preamble::None,
                     with_global: o.scope != ScopeSel::Repo,
                     with_repo: o.scope != ScopeSel::Global && base.is_some(),
@@ -364,7 +364,7 @@ pub fn plan(store: &Store, ctx: &Ctx, o: &Opts) -> Result<Planned> {
         notes.push("Grok Build reads both CLAUDE.md and AGENTS.md, so it sees the repo rules twice (harmless, just longer context).".to_string());
     }
     if has("cursor") && agents_md {
-        notes.push("Cursor reads both .cursor/rules/almanac.mdc and AGENTS.md, so it sees the repo rules twice (harmless, just longer context).".to_string());
+        notes.push("Cursor reads both .cursor/rules/musterbook.mdc and AGENTS.md, so it sees the repo rules twice (harmless, just longer context).".to_string());
     }
     if base.is_none() && o.scope != ScopeSel::Global {
         notes.push("not inside a git repository: only user-level files were considered (pass --repo <dir> to sync a folder anyway)".to_string());
@@ -397,7 +397,7 @@ fn evaluate(j: &mut Job, pre: Preamble) {
     match std::fs::symlink_metadata(&j.path) {
         Ok(m) if m.file_type().is_symlink() => {
             j.state = State::Broken;
-            j.detail = Some("is a symlink; Almanac will not write through it".into());
+            j.detail = Some("is a symlink; Musterbook will not write through it".into());
             return;
         }
         Ok(m) if !m.is_file() => {
@@ -517,7 +517,7 @@ pub fn apply(p: &Planned, o: &Opts) -> Result<Report> {
                     j.new_text.as_deref().unwrap_or(""),
                     2,
                 );
-                out.detail = Some("the block was edited by hand; `almanac sync --import-drift` keeps your edits as notes, `--force` overwrites them".into());
+                out.detail = Some("the block was edited by hand; `musterbook sync --import-drift` keeps your edits as notes, `--force` overwrites them".into());
                 rep.drifted += 1;
             }
             State::Missing | State::OutOfDate | State::Drifted => {
@@ -576,7 +576,7 @@ pub struct DriftPlan {
 
 /// Stage what was typed into drifted blocks as an import plan: the importer classifies each
 /// section against the store (new / duplicate / near duplicate / conflict), a person reviews it
-/// with `almanac import show`, and applies it. Nothing in the store changes here.
+/// with `musterbook import show`, and applies it. Nothing in the store changes here.
 pub fn import_drift(store: &Store, p: &Planned) -> Result<Vec<DriftPlan>> {
     let mut out = Vec::new();
     for j in p.jobs.iter().filter(|j| j.state == State::Drifted) {
