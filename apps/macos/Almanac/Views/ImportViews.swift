@@ -12,6 +12,7 @@ struct PlanListView: View {
             }
         }
         .listStyle(.inset)
+        .solidListHeader()
         .overlay {
             if model.plans.isEmpty {
                 ContentUnavailableView("No Staged Imports", systemImage: "tray",
@@ -108,6 +109,7 @@ struct ImportPlanView: View {
             }
         }
         .listStyle(.inset)
+        .solidListHeader()
         .navigationTitle("\(plan.adapterTitle) Import")
         .navigationSubtitle(selected.isEmpty ? "Nothing selected" : "\(selected.count) selected")
         .toolbar {
@@ -167,7 +169,7 @@ struct ImportItemRow: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
                 if item.isActionable && !applied {
                     Toggle("", isOn: $isOn).toggleStyle(.checkbox).labelsHidden()
                 } else {
@@ -202,7 +204,7 @@ struct ImportItemRow: View {
                 }
             }
         }
-        .padding(.vertical, 4)
+        .padding(.vertical, 6)
         .opacity(applied ? 0.6 : 1)
     }
 

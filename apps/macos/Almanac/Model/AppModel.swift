@@ -137,10 +137,16 @@ final class AppModel {
         return String(cString: r)
     }
 
+    /// The scope chosen in the Sync view: repo (default), global or both.
+    var syncScopeValue: String {
+        let v = UserDefaults.standard.string(forKey: Defaults.syncScope) ?? "repo"
+        return ["repo", "global", "both"].contains(v) ? v : "repo"
+    }
+
     func refreshSync() async {
         guard let cli else { syncStatus = nil; syncError = "The almanac command line tool wasn't found."; return }
         var args = ["sync", "--status", "--json"]
-        if let repo = syncRepoPath { args += ["--repo", repo] } else { args += ["--scope", "global"] }
+        if let repo = syncRepoPath { args += ["--repo", repo, "--scope", syncScopeValue] } else { args += ["--scope", "global"] }
         do {
             // `sync --status` exits 1 when a file needs attention but still prints the JSON.
             syncStatus = try await cli.json(SyncStatus.self, args, cwd: syncRepoPath, allowFailure: true)
@@ -245,7 +251,7 @@ final class AppModel {
     func importDrift() async -> String? {
         guard let cli else { return "The almanac command line tool wasn't found." }
         var args = ["sync", "--import-drift"]
-        if let repo = syncRepoPath { args += ["--repo", repo] } else { args += ["--scope", "global"] }
+        if let repo = syncRepoPath { args += ["--repo", repo, "--scope", syncScopeValue] } else { args += ["--scope", "global"] }
         do {
             let o = try await cli.run(args, cwd: syncRepoPath)
             refreshPlans()

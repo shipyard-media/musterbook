@@ -9,12 +9,18 @@ struct NoteListView: View {
         @Bindable var nav = nav
         let notes = model.notes(for: item)
         List(selection: $nav.notePath) {
-            ForEach(notes) { note in
-                NoteRow(note: note).tag(note.path)
+            ForEach(Array(notes.enumerated()), id: \.element.path) { index, note in
+                NoteRow(note: note, isSelected: nav.notePath == note.path)
+                    .tag(note.path)
                     .contextMenu { NoteContextMenu(note: note) }
+                    .listRowInsets(EdgeInsets(top: 10, leading: 12, bottom: 10, trailing: 12))
+                    // Mail-style: hide the separator above the selected row and the one below it.
+                    .listRowSeparator(hidesTopSeparator(index, notes) ? .hidden : .automatic, edges: .top)
+                    .listRowSeparator(nav.notePath == note.path ? .hidden : .automatic, edges: .bottom)
             }
         }
         .listStyle(.inset)
+        .solidListHeader()
         .alternatingRowBackgrounds(.disabled)
         .overlay {
             if notes.isEmpty && !model.isLoading {
@@ -35,6 +41,12 @@ struct NoteListView: View {
             if nav.notePath == nil || !paths.contains(nav.notePath!) { nav.notePath = paths.first }
         }
         .onChange(of: item) { _, _ in nav.notePath = model.notes(for: item).first?.path }
+    }
+
+    private func hidesTopSeparator(_ index: Int, _ notes: [Note]) -> Bool {
+        guard let selected = nav.notePath else { return false }
+        if notes[index].path == selected { return true }
+        return index > 0 && notes[index - 1].path == selected
     }
 
     private func subtitle(_ n: Int) -> String {
@@ -58,24 +70,37 @@ struct NoteListView: View {
 
 struct NoteRow: View {
     let note: Note
+    var isSelected = false
     var body: some View {
-        VStack(alignment: .leading, spacing: 3) {
-            HStack(alignment: .firstTextBaseline) {
-                Text(note.title).font(.headline).lineLimit(1)
-                Spacer(minLength: 6)
-                Text(RelativeDay.string(note.updated)).font(.subheadline).foregroundStyle(.secondary).monospacedDigit()
+        VStack(alignment: .leading, spacing: 5) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text(note.title)
+                    .font(.headline).lineLimit(1).truncationMode(.tail)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                Text(RelativeDay.string(note.updated))
+                    .font(.subheadline)
+                    .foregroundStyle(isSelected ? AnyShapeStyle(.white.opacity(0.85)) : AnyShapeStyle(.secondary))
+                    .monospacedDigit()
+                    .lineLimit(1)
+                    .fixedSize()
+                    .layoutPriority(1)
             }
             Text(note.summary.isEmpty ? " " : note.summary)
-                .font(.subheadline).foregroundStyle(.secondary).lineLimit(2)
+                .font(.subheadline)
+                .foregroundStyle(isSelected ? AnyShapeStyle(.white.opacity(0.9)) : AnyShapeStyle(.secondary))
+                .lineLimit(2)
+                .fixedSize(horizontal: false, vertical: true)
             HStack(spacing: 6) {
                 if let kind = note.kind {
                     Label(kind.capitalized, systemImage: KindStyle.symbol(kind))
                 }
                 if let agent = note.agent { Text("·"); Text(agent) }
             }
-            .font(.caption).foregroundStyle(.tertiary).labelStyle(.titleAndIcon)
+            .font(.caption)
+            .foregroundStyle(isSelected ? AnyShapeStyle(.white.opacity(0.8)) : AnyShapeStyle(.tertiary))
+            .labelStyle(.titleAndIcon)
+            .padding(.top, 1)
         }
-        .padding(.vertical, 4)
     }
 }
 

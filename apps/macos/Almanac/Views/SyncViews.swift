@@ -111,6 +111,7 @@ struct SyncToolListView: View {
             }
         }
         .listStyle(.inset)
+        .solidListHeader()
         .navigationTitle("Sync")
         .navigationSubtitle(model.syncRepo.isEmpty ? "Global" : (model.syncRepo as NSString).abbreviatingWithTildeInPath)
     }
@@ -153,7 +154,8 @@ struct SyncToolRow: View {
 struct SyncDetailView: View {
     @Environment(AppModel.self) private var model
     @Environment(Navigation.self) private var nav
-    @AppStorage(Defaults.syncScope) private var scope = "both"
+    // Repository files by default; global files (~/.claude/CLAUDE.md and friends) only when chosen.
+    @AppStorage(Defaults.syncScope) private var scope = "repo"
     @State private var preview: [SyncDryRun.Outcome]?
     @State private var busy = false
     @State private var message: String?
@@ -178,6 +180,10 @@ struct SyncDetailView: View {
                 }
                 .pickerStyle(.segmented)
                 .disabled(model.syncRepoPath == nil)
+                if model.syncRepoPath != nil && scope == "repo" {
+                    Text("Global files (~/.claude/CLAUDE.md, ~/.codex/AGENTS.md, ~/.grok/rules/almanac.md) change only when you choose Global or Both.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
             }
 
             Section {
@@ -254,6 +260,7 @@ struct SyncDetailView: View {
             Button("OK") {}
         } message: { Text(error ?? message ?? "") }
         .task { await model.refreshSync() }
+        .onChange(of: scope) { _, _ in Task { await model.refreshSync() } }
         .onChange(of: nav.debugSheet) { _, v in if v == "sync" { nav.debugSheet = nil; Task { await loadPreview() } } }
     }
 

@@ -4,7 +4,7 @@ struct SidebarView: View {
     @Environment(AppModel.self) private var model
     @Environment(Navigation.self) private var nav
     @AppStorage("sidebar.kinds") private var showKinds = true
-    @AppStorage("sidebar.tags") private var showTags = false
+    @AppStorage("sidebar.tags") private var showTags = true
     @AppStorage("sidebar.agents") private var showAgents = true
     @AppStorage("sidebar.repos") private var showRepos = true
 
@@ -27,7 +27,7 @@ struct SidebarView: View {
                     .tag(SidebarItem.sync)
             }
             facetSection("Kinds", isExpanded: $showKinds, model.kinds) { .kind($0) } icon: { KindStyle.symbol($0) }
-            facetSection("Tags", isExpanded: $showTags, model.tags) { .tag($0) } icon: { _ in "number" }
+            facetSection("Tags", isExpanded: $showTags, model.tags) { .tag($0) } icon: { _ in "tag" }
             facetSection("Agents", isExpanded: $showAgents, model.agents) { .agent($0) } icon: { _ in "cpu" }
             facetSection("Repos", isExpanded: $showRepos, model.repos) { .repo($0) } icon: { _ in "arrow.triangle.branch" }
         }

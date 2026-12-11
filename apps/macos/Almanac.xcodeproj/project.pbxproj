@@ -22,6 +22,7 @@
 		C169B5BC8819CFA95EDA5060 /* SyncViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4ECF1FB5AB770D9FEAC7DC75 /* SyncViews.swift */; };
 		C6A8B1B2D89D5023A6ADE41D /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 45DFF99B191631014E666DA6 /* Assets.xcassets */; };
 		EA99204D97C9BE8E6BB31DB7 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D0D25C8FAD102BC42DAAB9E4 /* ContentView.swift */; };
+		F4AC120DEF6932E1C17F5C59 /* ListChrome.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6D36896A2584679EC2459156 /* ListChrome.swift */; };
 		F6A58B7CFCDEDF0B26C1A975 /* ImportViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2481187992FE8C95266200A2 /* ImportViews.swift */; };
 		F8892A8C5587F6D2FA47D615 /* NoteDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2C3361238911CC3D9C7EE3A /* NoteDetailView.swift */; };
 /* End PBXBuildFile section */
@@ -34,6 +35,7 @@
 		45DFF99B191631014E666DA6 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		4ECF1FB5AB770D9FEAC7DC75 /* SyncViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SyncViews.swift; sourceTree = "<group>"; };
 		57587F8D5A2C7CAF52251D51 /* NoteListView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NoteListView.swift; sourceTree = "<group>"; };
+		6D36896A2584679EC2459156 /* ListChrome.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ListChrome.swift; sourceTree = "<group>"; };
 		91E3FE7AEF4DD0121A7A9147 /* FrontMatter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FrontMatter.swift; sourceTree = "<group>"; };
 		B2949A4B6B4CB2504A2339A3 /* SidebarView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SidebarView.swift; sourceTree = "<group>"; };
 		B9B99E5642CE4C9829191D3C /* FolderWatcher.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FolderWatcher.swift; sourceTree = "<group>"; };
@@ -114,6 +116,7 @@
 			children = (
 				F628A939DC6292FCB796D512 /* CLI.swift */,
 				B9B99E5642CE4C9829191D3C /* FolderWatcher.swift */,
+				6D36896A2584679EC2459156 /* ListChrome.swift */,
 				D875BAF5351FB64BCEC4D69D /* Markdown.swift */,
 				F2EE579065E06F51F526040E /* ScreenshotHooks.swift */,
 			);
@@ -206,6 +209,7 @@
 				45D97CBE7E441B4869921B3C /* FolderWatcher.swift in Sources */,
 				93B050B2308B7DEFBB096760 /* FrontMatter.swift in Sources */,
 				F6A58B7CFCDEDF0B26C1A975 /* ImportViews.swift in Sources */,
+				F4AC120DEF6932E1C17F5C59 /* ListChrome.swift in Sources */,
 				5ABB57568FB8C21FF1F40FA5 /* Markdown.swift in Sources */,
 				978B603BD4650B984AC4A01F /* Models.swift in Sources */,
 				F8892A8C5587F6D2FA47D615 /* NoteDetailView.swift in Sources */,
