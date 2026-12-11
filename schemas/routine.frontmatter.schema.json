@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "urn:almanac:schema:1:routine-frontmatter",
+  "$id": "urn:musterbook:schema:1:routine-frontmatter",
   "title": "routines/<name>.md front matter",
-  "description": "Fields schedule, agent, skill, approval are from the contract page; enabled, description are PROPOSED. Read by Watch later; Almanac validates and indexes only.",
+  "description": "Fields schedule, agent, skill, approval are from the contract page; enabled, description are PROPOSED. Read by Watch later; Musterbook validates and indexes only.",
   "type": "object",
   "required": [
     "schema",
@@ -14,7 +14,7 @@
       "$ref": "urn:skipper:schema:1:common#/$defs/schemaVersion"
     },
     "name": {
-      "$ref": "urn:almanac:schema:1:almanac-common#/$defs/kebabName",
+      "$ref": "urn:musterbook:schema:1:musterbook-common#/$defs/kebabName",
       "description": "Must equal the file name without .md."
     },
     "schedule": {
@@ -27,7 +27,7 @@
       "minLength": 1
     },
     "skill": {
-      "$ref": "urn:almanac:schema:1:almanac-common#/$defs/kebabName",
+      "$ref": "urn:musterbook:schema:1:musterbook-common#/$defs/kebabName",
       "description": "Skill name. doctor flags a missing skill as an orphan."
     },
     "approval": {
@@ -35,7 +35,7 @@
         "ask",
         "auto"
       ],
-      "description": "auto is only meaningful for read-only tools; enforced by Watch and exeat, not Almanac."
+      "description": "auto is only meaningful for read-only tools; enforced by Watch and exeat, not Musterbook."
     },
     "enabled": {
       "type": "boolean"
@@ -48,10 +48,10 @@
       "$ref": "urn:skipper:schema:1:common#/$defs/timestamp"
     },
     "source": {
-      "$ref": "urn:almanac:schema:1:almanac-common#/$defs/source"
+      "$ref": "urn:musterbook:schema:1:musterbook-common#/$defs/source"
     },
     "last_source": {
-      "$ref": "urn:almanac:schema:1:almanac-common#/$defs/source",
+      "$ref": "urn:musterbook:schema:1:musterbook-common#/$defs/source",
       "description": "Optional, flat. Who made the latest append (same allowed values as source). source stays the original provenance and is not changed by append."
     }
   }

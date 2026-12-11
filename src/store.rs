@@ -1,4 +1,4 @@
-//! The store: an Almanac root folder (default ~/Almanac) with memory/, skills/ and routines/,
+//! The store: a Musterbook root folder (default ~/Musterbook) with memory/, skills/ and routines/,
 //! optional read-only extra roots (e.g. a plan folder), and a derived index in the user cache.
 use crate::atomic::{hash_bytes, write_atomic, Expect, LockGuard};
 use crate::doc;
@@ -11,13 +11,13 @@ use serde_json::{json, Value};
 use std::fs;
 use std::path::{Path, PathBuf};
 
-/// Folders Almanac owns inside the root.
+/// Folders Musterbook owns inside the root.
 pub const OWNED: [&str; 3] = ["memory", "skills", "routines"];
 /// Every corpus that can be searched: the owned ones plus `plans` from extra read-only roots.
 pub const CORPORA: [&str; 4] = ["memory", "skills", "routines", "plans"];
 pub const MAX_BODY: usize = 256 * 1024;
-/// The five contract kinds, plus two Almanac extensions: `rule` (standing instructions that
-/// `almanac sync` writes into each agent's own file) and `handoff` (a note one agent leaves for the next).
+/// The five contract kinds, plus two Musterbook extensions: `rule` (standing instructions that
+/// `musterbook sync` writes into each agent's own file) and `handoff` (a note one agent leaves for the next).
 pub const KINDS: [&str; 7] = [
     "fact",
     "preference",
@@ -33,7 +33,7 @@ pub struct Store {
     pub root: PathBuf,
     /// Base cache directory; this root's cache is `<cache_base>/<hash of root>`.
     pub cache_base: PathBuf,
-    /// Extra read-only roots to index (plans), from `.almanac.toml` and `ALMANAC_EXTRA_ROOTS`.
+    /// Extra read-only roots to index (plans), from `.musterbook.toml` and `MUSTERBOOK_EXTRA_ROOTS`.
     pub extra: Vec<ExtraRoot>,
     /// Problem found while reading the config, reported by `doctor`.
     pub config_error: Option<String>,
@@ -103,7 +103,7 @@ pub fn now_ts() -> String {
         .to_string()
 }
 
-/// Content root: `--root`, else `$ALMANAC_HOME`, else `~/Almanac`.
+/// Content root: `--root`, else `$MUSTERBOOK_HOME`, else `~/Musterbook`.
 pub fn default_root(flag: Option<&Path>) -> PathBuf {
     paths::resolve_root(flag, &Env::from_process())
 }
@@ -134,7 +134,7 @@ impl Store {
         self
     }
 
-    /// This root's cache directory: index.sqlite (+ WAL/SHM), almanac.lock and a `root` marker file.
+    /// This root's cache directory: index.sqlite (+ WAL/SHM), musterbook.lock and a `root` marker file.
     pub fn cache_dir(&self) -> PathBuf {
         paths::root_cache_dir(&self.cache_base, &self.root)
     }
@@ -142,7 +142,7 @@ impl Store {
         self.cache_dir().join("index.sqlite")
     }
     pub fn lock(&self) -> Result<LockGuard> {
-        LockGuard::acquire(&self.cache_dir().join("almanac.lock"))
+        LockGuard::acquire(&self.cache_dir().join("musterbook.lock"))
     }
 
     fn ensure_cache(&self) -> Result<()> {
@@ -832,7 +832,7 @@ impl Store {
         out
     }
 
-    // ---- scaffolding for `almanac add skill|routine` ---------------------------------------
+    // ---- scaffolding for `musterbook add skill|routine` ---------------------------------------
 
     pub fn add_skill(
         &self,

@@ -1,7 +1,7 @@
-use almanac::index::SearchOpts;
-use almanac::store::{default_root, Store, WriteReq, CORPORA};
-use almanac::{doctor, mcp, schema, watch, Error};
 use clap::{Parser, Subcommand};
+use musterbook::index::SearchOpts;
+use musterbook::store::{default_root, Store, WriteReq, CORPORA};
+use musterbook::{doctor, mcp, schema, watch, Error};
 use serde_json::json;
 use std::io::{Read, Write};
 use std::path::PathBuf;
@@ -9,12 +9,12 @@ use std::process::ExitCode;
 
 #[derive(Parser)]
 #[command(
-    name = "almanac",
+    name = "musterbook",
     version,
-    about = "Almanac memory, skills and routines: plain Markdown, rebuildable SQLite FTS5 index, MCP server"
+    about = "Musterbook memory, skills and routines: plain Markdown, rebuildable SQLite FTS5 index, MCP server"
 )]
 struct Cli {
-    /// Almanac root (default: $ALMANAC_HOME or ~/Almanac)
+    /// Musterbook root (default: $MUSTERBOOK_HOME or ~/Musterbook)
     #[arg(long, global = true)]
     root: Option<PathBuf>,
     #[command(subcommand)]
@@ -87,11 +87,11 @@ enum Cmd {
     /// Print a front matter JSON Schema: memory | skill | routine | plan | common
     Schema { which: String },
     /// Import memories from other tools (review first, then apply)
-    Import(almanac::import::cli::ImportArgs),
+    Import(musterbook::import::cli::ImportArgs),
     /// Write your rules into each agent's own instruction file (CLAUDE.md, AGENTS.md, Cursor, Grok Build)
-    Sync(almanac::sync::cli::SyncArgs),
-    /// Install the bundled Almanac agent skill into Claude Code, Codex, Cursor or a folder
-    Skill(almanac::skillinstall::SkillArgs),
+    Sync(musterbook::sync::cli::SyncArgs),
+    /// Install the bundled Musterbook agent skill into Claude Code, Codex, Cursor or a folder
+    Skill(musterbook::skillinstall::SkillArgs),
 }
 
 #[derive(Subcommand)]
@@ -148,7 +148,7 @@ fn main() -> ExitCode {
     match run(cli, store) {
         Ok(code) => code,
         Err(e) => {
-            eprintln!("almanac: {e}");
+            eprintln!("musterbook: {e}");
             ExitCode::from(2)
         }
     }
@@ -180,7 +180,10 @@ fn run(cli: Cli, store: Store) -> Result<ExitCode, Error> {
                     body.unwrap_or_default()
                 };
                 let repo = repo.map(|v| {
-                    almanac::repo::resolve_value(&v, &std::env::current_dir().unwrap_or_default())
+                    musterbook::repo::resolve_value(
+                        &v,
+                        &std::env::current_dir().unwrap_or_default(),
+                    )
                 });
                 let r = store.write_memory(&WriteReq {
                     path,
@@ -245,11 +248,13 @@ fn run(cli: Cli, store: Store) -> Result<ExitCode, Error> {
                 vec![scope]
             };
             let repo_ids = repo.map(|v| {
-                let r =
-                    almanac::repo::resolve_value(&v, &std::env::current_dir().unwrap_or_default());
+                let r = musterbook::repo::resolve_value(
+                    &v,
+                    &std::env::current_dir().unwrap_or_default(),
+                );
                 let mut ids = vec![r];
                 if let Ok(d) = std::fs::canonicalize(&v) {
-                    ids.extend(almanac::repo::detect(&d).ids());
+                    ids.extend(musterbook::repo::detect(&d).ids());
                 }
                 ids
             });
@@ -364,9 +369,17 @@ fn run(cli: Cli, store: Store) -> Result<ExitCode, Error> {
             mcp::serve(store, underscore_names, stdin.lock(), stdout.lock())?;
             let _ = std::io::stdout().flush();
         }
-        Cmd::Import(a) => return Ok(ExitCode::from(almanac::import::cli::run(&store, a)? as u8)),
-        Cmd::Sync(a) => return Ok(ExitCode::from(almanac::sync::cli::run(&store, a)? as u8)),
-        Cmd::Skill(a) => return Ok(ExitCode::from(almanac::skillinstall::run(&store, a)? as u8)),
+        Cmd::Import(a) => {
+            return Ok(ExitCode::from(
+                musterbook::import::cli::run(&store, a)? as u8
+            ))
+        }
+        Cmd::Sync(a) => return Ok(ExitCode::from(musterbook::sync::cli::run(&store, a)? as u8)),
+        Cmd::Skill(a) => {
+            return Ok(ExitCode::from(
+                musterbook::skillinstall::run(&store, a)? as u8
+            ))
+        }
         Cmd::Schema { which } => {
             let s = match which.as_str() {
                 "memory" => schema::MEMORY,

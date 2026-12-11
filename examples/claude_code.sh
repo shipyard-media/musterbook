@@ -1,6 +1,6 @@
 #!/bin/sh
-# Claude Code: add Almanac as a user-scoped MCP server (uses ~/Almanac by default)
-claude mcp add --scope user almanac -- almanac mcp
+# Claude Code: add Musterbook as a user-scoped MCP server (uses ~/Musterbook by default)
+claude mcp add --scope user musterbook -- musterbook mcp
 
 # With a custom root:
-# claude mcp add --scope user almanac --env ALMANAC_HOME="$HOME/Notes" -- almanac mcp
+# claude mcp add --scope user musterbook --env MUSTERBOOK_HOME="$HOME/Notes" -- musterbook mcp

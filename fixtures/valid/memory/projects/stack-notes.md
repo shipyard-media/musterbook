@@ -8,7 +8,7 @@ last_source: run_8fa3
 created: 2026-12-05T09:10:00-08:00
 updated: 2026-12-11T12:05:00-08:00
 confidence: medium
-links: [projects/almanac.md, projects/exeat.md, decisions/index-sqlite-split.md]
+links: [projects/musterbook.md, projects/exeat.md, decisions/index-sqlite-split.md]
 id: mem_01JF8QB1G10000000000000000
 schema: 1
 ---
@@ -39,7 +39,7 @@ The third goal is that nothing risky happens without leave. Sending mail, pushin
 | exeat | Sandboxes, policy, approvals, audit, key handling | Exists | Rust |
 | Hashmark | Markdown app with live reload | Exists | Swift |
 | Skipper | Agent loop and daemon | In progress | Rust |
-| Almanac | Memory, skills and routines | In progress | Rust |
+| Musterbook | Memory, skills and routines | In progress | Rust |
 | Tide | Model gateway with aliases | Planned | Rust |
 | Wake | Traces for every run | Planned, with Skipper | Rust |
 | Watch | Scheduled routines | Planned | Rust |
@@ -49,14 +49,14 @@ The table is a snapshot. Names are working names until a collision check is done
 
 ## The folder
 
-Each product keeps its own files, so each one works alone. Almanac's memory, skills and routines live under `~/Almanac`, which can be moved with the `ALMANAC_HOME` environment variable or `--root`. The folder is visible on purpose, so Finder, Spotlight and Hashmark can open it. Derived state such as the search index lives in the user cache directory, and secrets stay outside, in exeat's own directory.
+Each product keeps its own files, so each one works alone. Musterbook's memory, skills and routines live under `~/Musterbook`, which can be moved with the `MUSTERBOOK_HOME` environment variable or `--root`. The folder is visible on purpose, so Finder, Spotlight and Hashmark can open it. Derived state such as the search index lives in the user cache directory, and secrets stay outside, in exeat's own directory.
 
 ```text
-~/Almanac/
+~/Musterbook/
   memory/
   skills/<name>/SKILL.md
   routines/<name>.md
-  .almanac.toml          optional: extra read-only roots, e.g. ~/Skipper/plans
+  .musterbook.toml          optional: extra read-only roots, e.g. ~/Skipper/plans
 ```
 
 A few conventions keep the folder pleasant to browse:
@@ -86,32 +86,32 @@ Keep answers short and plain. Lead with the answer.
 
 The `source` key says where a fact came from. It can be a conversation or run id, which lets a trace link back to the note, or a plain word such as `user` or `cli`. When a note is extended later, the original `source` stays and the latest appender is recorded in `last_source`.
 
-## Almanac
+## Musterbook
 
-Almanac is the memory and skills store. It offers a command line and an MCP server, and both use the same library. The command line has `init`, `add`, `search`, `show`, `reindex`, `doctor` and `mcp`. The MCP server speaks protocol 2025-06-18 over stdio and offers six tools:
+Musterbook is the memory and skills store. It offers a command line and an MCP server, and both use the same library. The command line has `init`, `add`, `search`, `show`, `reindex`, `doctor` and `mcp`. The MCP server speaks protocol 2025-06-18 over stdio and offers six tools:
 
-- `almanac.memory.search` finds notes by words, with optional filters for kind and tag.
-- `almanac.memory.read` returns one note with its front matter, body and a content hash.
-- `almanac.memory.write` creates a note and refuses to overwrite unless asked.
-- `almanac.memory.append` adds text to an existing note.
-- `almanac.skills.list` lists skills with their descriptions.
-- `almanac.skills.read` returns one skill and the files that come with it.
+- `musterbook.memory.search` finds notes by words, with optional filters for kind and tag.
+- `musterbook.memory.read` returns one note with its front matter, body and a content hash.
+- `musterbook.memory.write` creates a note and refuses to overwrite unless asked.
+- `musterbook.memory.append` adds text to an existing note.
+- `musterbook.skills.list` lists skills with their descriptions.
+- `musterbook.skills.read` returns one skill and the files that come with it.
 
 ### Writes
 
 Every write goes to a temporary file, is flushed to disk, and is then renamed into place. A reader, including Hashmark's live reload, sees either the old file or the new one, never half of each. Creating a file uses a link so that two agents racing to create the same note cannot silently replace each other. Replacing a file needs an explicit flag, and a caller can pass the hash it saw when it read the file, so a change made in the meantime is reported as a conflict instead of being lost.
 
-Writers take an advisory lock while they work. The lock only covers Almanac's own writers, because an editor does not know about it. That is why the hash check exists.
+Writers take an advisory lock while they work. The lock only covers Musterbook's own writers, because an editor does not know about it. That is why the hash check exists.
 
 ### The index
 
-The index is a SQLite database with full-text search. It stores one row per file and one row per chunk, where a chunk is a section under a heading. Search ranks by how well the words match, giving extra weight to titles and headings. Before every search the index is brought up to date by checking each file's modification time and size, and re-reading only what changed. A file watcher notices edits made outside Almanac within about a second, and a periodic check covers the cases where a watcher cannot start.
+The index is a SQLite database with full-text search. It stores one row per file and one row per chunk, where a chunk is a section under a heading. Search ranks by how well the words match, giving extra weight to titles and headings. Before every search the index is brought up to date by checking each file's modification time and size, and re-reading only what changed. A file watcher notices edits made outside Musterbook within about a second, and a periodic check covers the cases where a watcher cannot start.
 
 Deleting the index loses nothing. The next command rebuilds it from the Markdown files, and a test proves that the same searches return the same results before and after.
 
 ### Doctor
 
-`almanac doctor` checks the folder and reports problems without changing anything, apart from an optional cleanup of leftover temporary files. It looks for:
+`musterbook doctor` checks the folder and reports problems without changing anything, apart from an optional cleanup of leftover temporary files. It looks for:
 
 - front matter that does not parse or does not match the schema for its kind;
 - two files that share an id or a name;
@@ -168,8 +168,8 @@ Local models differ in how well they support tool calls. Skipper has to detect t
 The rules are short, and they are meant to stay short.
 
 1. Keys live in one file owned by exeat.
-2. Sandboxes never get the whole Almanac root. They get tools, or a read-only view of `memory/` and `skills/`.
-3. Memory must never contain a secret. Almanac refuses writes that look like keys and `doctor` rescans existing files.
+2. Sandboxes never get the whole Musterbook root. They get tools, or a read-only view of `memory/` and `skills/`.
+3. Memory must never contain a secret. Musterbook refuses writes that look like keys and `doctor` rescans existing files.
 4. A reference such as a 1Password link is allowed in a note, because it names a secret without containing it.
 
 A tripwire is not a vault. It catches the common accidents, such as pasting a token into a note, but it cannot catch every way a secret can be written. The habit of not putting secrets in notes matters more than the check.
@@ -178,13 +178,13 @@ A tripwire is not a vault. It catches the common accidents, such as pasting a to
 
 | Date | Decision | Reason |
 |---|---|---|
-| 2026-12-10 | Root folder is `~/Almanac` | Visible to Finder and Hashmark |
+| 2026-12-10 | Root folder is `~/Musterbook` | Visible to Finder and Hashmark |
 | 2026-12-11 | Daemons and libraries in Rust | Shares types with exeat, one static binary |
 | 2026-12-11 | Apache-2.0 for libraries | Matches exeat core |
 | 2026-12-11 | Search is full text first | Simple, fast, and the index stays rebuildable |
 | 2026-12-11 | Skills follow the SKILL.md convention | Existing skills import by adding one line |
 | 2026-12-11 | Index split per project | Separate schema versions and no write contention |
-| 2026-12-11 | The memory store is called Almanac | Chosen by the owner |
+| 2026-12-11 | The memory store is called Musterbook | Chosen by the owner |
 
 ## Open threads
 
@@ -200,7 +200,7 @@ A tripwire is not a vault. It catches the common accidents, such as pasting a to
 
 ## Glossary
 
-**Almanac.** The memory and skills store described above.
+**Musterbook.** The memory and skills store described above.
 
 **Atomic write.** A write that becomes visible all at once, done with a temporary file and a rename.
 
@@ -210,7 +210,7 @@ A tripwire is not a vault. It catches the common accidents, such as pasting a to
 
 **Placeholder.** A stand-in for a real key that a sandbox may hold.
 
-**Root.** The `~/Almanac` folder, or wherever `ALMANAC_HOME` or `--root` points.
+**Root.** The `~/Musterbook` folder, or wherever `MUSTERBOOK_HOME` or `--root` points.
 
 **Trace.** The append-only record of the steps in a run.
 
@@ -230,7 +230,7 @@ The following is an illustration of how the pieces fit, written as a short dialo
 >
 > Person: Approves in the menu bar app.
 
-After the run, Skipper may save a durable fact through Almanac, for example that the project rounds half-cent amounts before totaling. The fact lands as a Markdown file, shows up in Hashmark, and can be found later by any agent that searches memory.
+After the run, Skipper may save a durable fact through Musterbook, for example that the project rounds half-cent amounts before totaling. The fact lands as a Markdown file, shows up in Hashmark, and can be found later by any agent that searches memory.
 
 ### What to check after a session like this
 
@@ -240,8 +240,8 @@ After the run, Skipper may save a durable fact through Almanac, for example that
 4. Any memory written names the run in its `source`.
 
 ```sh
-almanac search "half-cent"
-almanac doctor
+musterbook search "half-cent"
+musterbook doctor
 ```
 
 Those two commands are usually enough to see whether memory is in good shape.

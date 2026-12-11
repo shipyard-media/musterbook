@@ -1,19 +1,19 @@
 //! Where things live, resolved without reading the process environment so it can be tested
-//! directly. Almanac stands alone: the content root is `~/Almanac`, and all derived state
+//! directly. Musterbook stands alone: the content root is `~/Musterbook`, and all derived state
 //! (index.sqlite, the writer lock) lives in the user cache directory, keyed by the root path.
 use crate::atomic::hash_bytes;
 use crate::error::{Error, Result};
 use std::path::{Path, PathBuf};
 
-pub const CONFIG_FILE: &str = ".almanac.toml";
+pub const CONFIG_FILE: &str = ".musterbook.toml";
 
 /// The subset of the environment that affects paths.
 #[derive(Debug, Clone, Default)]
 pub struct Env {
     pub home: Option<PathBuf>,
-    pub almanac_home: Option<PathBuf>,
-    pub almanac_cache: Option<PathBuf>,
-    /// `ALMANAC_EXTRA_ROOTS`: read-only plan folders, separated like `PATH` (`:` on Unix).
+    pub musterbook_home: Option<PathBuf>,
+    pub musterbook_cache: Option<PathBuf>,
+    /// `MUSTERBOOK_EXTRA_ROOTS`: read-only plan folders, separated like `PATH` (`:` on Unix).
     pub extra_roots: Option<String>,
     /// Platform cache directory: ~/Library/Caches on macOS, $XDG_CACHE_HOME or ~/.cache on Linux.
     pub platform_cache: Option<PathBuf>,
@@ -29,9 +29,9 @@ impl Env {
     pub fn from_process() -> Env {
         Env {
             home: non_empty("HOME").or_else(dirs::home_dir),
-            almanac_home: non_empty("ALMANAC_HOME"),
-            almanac_cache: non_empty("ALMANAC_CACHE"),
-            extra_roots: std::env::var("ALMANAC_EXTRA_ROOTS")
+            musterbook_home: non_empty("MUSTERBOOK_HOME"),
+            musterbook_cache: non_empty("MUSTERBOOK_CACHE"),
+            extra_roots: std::env::var("MUSTERBOOK_EXTRA_ROOTS")
                 .ok()
                 .filter(|v| !v.is_empty()),
             platform_cache: dirs::cache_dir(),
@@ -56,23 +56,23 @@ impl Env {
     }
 }
 
-/// Content root: `--root`, else `$ALMANAC_HOME`, else `~/Almanac`.
+/// Content root: `--root`, else `$MUSTERBOOK_HOME`, else `~/Musterbook`.
 pub fn resolve_root(flag: Option<&Path>, env: &Env) -> PathBuf {
     if let Some(r) = flag {
         return env.expand(r);
     }
-    if let Some(h) = &env.almanac_home {
+    if let Some(h) = &env.musterbook_home {
         return env.expand(h);
     }
     env.home
         .clone()
         .unwrap_or_else(|| PathBuf::from("."))
-        .join("Almanac")
+        .join("Musterbook")
 }
 
-/// Cache base: `$ALMANAC_CACHE`, else `<platform cache>/Almanac`.
+/// Cache base: `$MUSTERBOOK_CACHE`, else `<platform cache>/Musterbook`.
 pub fn cache_base(env: &Env) -> PathBuf {
-    if let Some(c) = &env.almanac_cache {
+    if let Some(c) = &env.musterbook_cache {
         return env.expand(c);
     }
     let base = env
@@ -80,7 +80,7 @@ pub fn cache_base(env: &Env) -> PathBuf {
         .clone()
         .or_else(|| env.home.as_ref().map(|h| h.join(".cache")))
         .unwrap_or_else(|| PathBuf::from("."));
-    base.join("Almanac")
+    base.join("Musterbook")
 }
 
 /// Absolute, lexically normalised path; canonical (symlinks resolved) when it exists, so the
@@ -135,7 +135,7 @@ impl ExtraRoot {
     }
 }
 
-/// Parse `<root>/.almanac.toml`:
+/// Parse `<root>/.musterbook.toml`:
 /// ```toml
 /// [[extra_roots]]
 /// path = "~/Skipper/plans"
@@ -186,7 +186,7 @@ pub fn parse_config(text: &str, env: &Env, root: &Path) -> Result<Vec<ExtraRoot>
     Ok(out)
 }
 
-/// Extra roots from the config file (if present) plus `ALMANAC_EXTRA_ROOTS`, de-duplicated.
+/// Extra roots from the config file (if present) plus `MUSTERBOOK_EXTRA_ROOTS`, de-duplicated.
 pub fn extra_roots(root: &Path, env: &Env) -> Result<Vec<ExtraRoot>> {
     let mut out = Vec::new();
     let cfg = root.join(CONFIG_FILE);

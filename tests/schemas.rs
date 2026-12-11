@@ -1,6 +1,6 @@
-use almanac::doc;
-use almanac::redact;
-use almanac::schema::{self, DocType};
+use musterbook::doc;
+use musterbook::redact;
+use musterbook::schema::{self, DocType};
 use std::fs;
 use std::path::Path;
 
@@ -13,7 +13,7 @@ fn fm_of(path: &Path) -> Result<serde_json::Value, String> {
     p.fm.ok_or_else(|| "no front matter".to_string())
 }
 
-/// Valid fixtures are laid out like an Almanac root: the top folder says what a file is.
+/// Valid fixtures are laid out like a Musterbook root: the top folder says what a file is.
 /// Plan fixtures live separately in fixtures/extra-roots/plans (an extra read-only root).
 fn ty_of_path(rel: &str) -> DocType {
     match rel.split('/').next().unwrap() {
@@ -112,16 +112,16 @@ fn id_of(text: &str) -> String {
         .to_string()
 }
 
-/// Our own schemas use the neutral urn:almanac:schema:1:<name> ids and never mention another product.
+/// Our own schemas use the neutral urn:musterbook:schema:1:<name> ids and never mention another product.
 #[test]
 fn own_schema_ids_are_neutral() {
     for (name, text) in [
-        ("almanac-common", schema::ALMANAC_COMMON),
+        ("musterbook-common", schema::MUSTERBOOK_COMMON),
         ("memory-frontmatter", schema::MEMORY),
         ("skill-frontmatter", schema::SKILL),
         ("routine-frontmatter", schema::ROUTINE),
     ] {
-        assert_eq!(id_of(text), format!("urn:almanac:schema:1:{name}"));
+        assert_eq!(id_of(text), format!("urn:musterbook:schema:1:{name}"));
         assert!(
             !text.to_lowercase().contains("shipyard"),
             "{name} mentions shipyard"
@@ -265,6 +265,6 @@ fn extra_root_plan_fixtures_validate() {
     assert_eq!(n, 2);
     assert!(
         !Path::new("fixtures/valid/plans").exists(),
-        "plans/ is not part of the Almanac root fixtures"
+        "plans/ is not part of the Musterbook root fixtures"
     );
 }

@@ -4,7 +4,7 @@ use serde_json::Value;
 use std::sync::OnceLock;
 
 pub const COMMON: &str = include_str!("../schemas/contract/common.schema.json");
-pub const ALMANAC_COMMON: &str = include_str!("../schemas/almanac-common.schema.json");
+pub const MUSTERBOOK_COMMON: &str = include_str!("../schemas/musterbook-common.schema.json");
 pub const MEMORY: &str = include_str!("../schemas/memory.frontmatter.schema.json");
 pub const SKILL: &str = include_str!("../schemas/skill.frontmatter.schema.json");
 pub const ROUTINE: &str = include_str!("../schemas/routine.frontmatter.schema.json");
@@ -51,7 +51,7 @@ fn schema_id(text: &str) -> String {
 
 fn build(t: DocType) -> Validator {
     let common: Value = serde_json::from_str(COMMON).expect("common schema");
-    let lc: Value = serde_json::from_str(ALMANAC_COMMON).expect("almanac-common schema");
+    let lc: Value = serde_json::from_str(MUSTERBOOK_COMMON).expect("musterbook-common schema");
     let schema: Value = serde_json::from_str(t.source()).expect("schema json");
     jsonschema::options()
         .with_resource(
@@ -59,7 +59,7 @@ fn build(t: DocType) -> Validator {
             jsonschema::Resource::from_contents(common).expect("resource"),
         )
         .with_resource(
-            schema_id(ALMANAC_COMMON),
+            schema_id(MUSTERBOOK_COMMON),
             jsonschema::Resource::from_contents(lc).expect("resource"),
         )
         .build(&schema)

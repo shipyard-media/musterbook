@@ -51,7 +51,7 @@ pub fn start(store: Store, force_poll: bool) -> WatchHandle {
     );
     let mut watching = false;
     if let Some(w) = watcher.as_mut() {
-        // also watch the root itself (not recursively) so .almanac.toml edits trigger a resync
+        // also watch the root itself (not recursively) so .musterbook.toml edits trigger a resync
         if w.watch(&store.root, RecursiveMode::NonRecursive).is_ok() {
             watching = true;
         }
@@ -98,7 +98,7 @@ pub fn start(store: Store, force_poll: bool) -> WatchHandle {
                                 .map(|n| n.to_string_lossy().starts_with('.'))
                                 .unwrap_or(false)
                         {
-                            full = true; // e.g. .almanac.toml changed
+                            full = true; // e.g. .musterbook.toml changed
                             continue;
                         }
                         let hit = mounts.iter().find_map(|(dir, prefix)| {

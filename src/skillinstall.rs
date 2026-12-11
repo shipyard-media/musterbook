@@ -1,6 +1,6 @@
-//! `almanac skill install`: put Agent Skills (`<name>/SKILL.md`) where each tool looks.
+//! `musterbook skill install`: put Agent Skills (`<name>/SKILL.md`) where each tool looks.
 //!
-//! Without `--all` it installs the bundled Almanac skill into one place. With `--all` it installs
+//! Without `--all` it installs the bundled Musterbook skill into one place. With `--all` it installs
 //! every skill in the store (and the bundled one, unless the store has its own) into the skills
 //! folder of each tool, by copy or, with `--link`, as a symlink back to the store.
 //!
@@ -18,8 +18,8 @@ use crate::sync::targets::{self, Ctx};
 use clap::{Args, Subcommand, ValueEnum};
 use std::path::{Path, PathBuf};
 
-pub const SKILL_NAME: &str = "almanac";
-pub const SKILL_MD: &str = include_str!("../skills/almanac/SKILL.md");
+pub const SKILL_NAME: &str = "musterbook";
+pub const SKILL_MD: &str = include_str!("../skills/musterbook/SKILL.md");
 
 #[derive(Args, Debug)]
 pub struct SkillArgs {
@@ -29,13 +29,13 @@ pub struct SkillArgs {
 
 #[derive(Subcommand, Debug)]
 pub enum SkillCmd {
-    /// Copy skills into a tool's skills folder (the bundled Almanac skill, or with --all every store skill)
+    /// Copy skills into a tool's skills folder (the bundled Musterbook skill, or with --all every store skill)
     Install {
         /// claude-code | codex | cursor | grok-build | store | dir:<path> (a skills folder; skills go in <path>/<name>/).
         /// Repeatable. With --all and no --target: every tool found on this machine.
         #[arg(long, required_unless_present = "all")]
         target: Vec<String>,
-        /// Install every skill in the store, not just the bundled Almanac skill
+        /// Install every skill in the store, not just the bundled Musterbook skill
         #[arg(long)]
         all: bool,
         /// With --all: symlink each skill folder to the store instead of copying it (edits show up everywhere)
@@ -180,7 +180,7 @@ fn read_tree(dir: &Path, rel: &str, out: &mut Vec<(String, Vec<u8>)>, depth: usi
     Ok(())
 }
 
-/// Every skill in the store, plus the bundled Almanac skill when the store has no skill of that name.
+/// Every skill in the store, plus the bundled Musterbook skill when the store has no skill of that name.
 pub fn store_skills(store: &Store) -> Result<Vec<SkillSrc>> {
     let mut v = Vec::new();
     if let Ok(rd) = std::fs::read_dir(store.root.join("skills")) {
@@ -302,7 +302,7 @@ pub fn link_skill(dir: &Path, s: &SkillSrc, force: bool, dry_run: bool) -> Resul
             }
         }
         Ok(_) => {
-            return Err(Error::Exists(format!("{} is a real folder; Almanac will not replace it with a link (move it, or copy instead)", dest.display())));
+            return Err(Error::Exists(format!("{} is a real folder; Musterbook will not replace it with a link (move it, or copy instead)", dest.display())));
         }
         Err(_) => {}
     }
@@ -310,7 +310,7 @@ pub fn link_skill(dir: &Path, s: &SkillSrc, force: bool, dry_run: bool) -> Resul
         return Ok("would link");
     }
     std::fs::create_dir_all(dir)?;
-    let tmp = dir.join(format!(".{}.almanac-link.tmp", s.name));
+    let tmp = dir.join(format!(".{}.musterbook-link.tmp", s.name));
     let _ = std::fs::remove_file(&tmp);
     std::os::unix::fs::symlink(&src, &tmp)?;
     std::fs::rename(&tmp, &dest)?;
@@ -432,7 +432,7 @@ pub fn run(store: &Store, a: SkillArgs) -> Result<i32> {
                     println!("not installed: {e}");
                 }
                 if !placed.is_empty() {
-                    println!("{} skill folder(s) placed. The agents also need the Almanac MCP server (see examples/).", placed.iter().filter(|p| !p.status.starts_with("already")).count());
+                    println!("{} skill folder(s) placed. The agents also need the Musterbook MCP server (see examples/).", placed.iter().filter(|p| !p.status.starts_with("already")).count());
                 }
                 return Ok(if errors.is_empty() { 0 } else { 1 });
             }
@@ -445,7 +445,7 @@ pub fn run(store: &Store, a: SkillArgs) -> Result<i32> {
             let r = install(&dir, force, dry_run)?;
             println!("{}: {}", r.status, r.path.display());
             if r.status.contains("install") || r.status == "replaced" {
-                println!("The skill tells the agent to use the Almanac MCP server; add it to the tool too (see examples/).");
+                println!("The skill tells the agent to use the Musterbook MCP server; add it to the tool too (see examples/).");
             }
         }
     }

@@ -1,7 +1,7 @@
 ---
 name: morning-brief
 description: Summarize the plan files that changed overnight and list what needs approval.
-tools: [almanac.memory.search, hashmark.outline]
+tools: [musterbook.memory.search, hashmark.outline]
 approvals: [mail.send=ask]
 policy: claude
 schema: 1

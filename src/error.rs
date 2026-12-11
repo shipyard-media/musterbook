@@ -23,7 +23,7 @@ pub enum Error {
     Secret(Vec<SecretFinding>),
     #[error("invalid: {0}")]
     Invalid(String),
-    #[error("{0} uses front matter schema {1}, newer than this Almanac (1); refusing to write")]
+    #[error("{0} uses front matter schema {1}, newer than this Musterbook (1); refusing to write")]
     FutureSchema(String, i64),
     #[error("too large: {0}")]
     TooLarge(String),
