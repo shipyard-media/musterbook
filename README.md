@@ -247,6 +247,7 @@ The server speaks MCP protocol `2025-06-18` (and answers `2025-03-26` and `2024-
 - **No silent overwrites.** Creating a note fails if the file already exists unless `overwrite` is set. Every read returns a content hash; a write or append that passes `expected_hash` only goes ahead if the file still has that hash. If you edited the file in the meantime, the agent gets a `conflict` and re-reads instead of clobbering your change. An advisory lock serialises Almanac writers across processes.
 - **Secret tripwire.** Before anything is written, Almanac scans the title, body, tags, links and source for private keys, common API key and token formats, JWTs, bearer tokens, URLs with passwords, and `password=`/`token=` style assignments. A hit is refused, and the error names the kind, field and line but never the value. `doctor` rescans every file on disk, so a key pasted in by hand is caught too. It is a tripwire, not a vault.
 - **`op://` references are allowed.** A 1Password reference such as `op://Work/GitHub/token` names a secret without containing one, so it passes. A real key on the same line is still refused.
+- **Exeat placeholders are allowed.** `exeat-placeholder-*` passes, as do the exact tokens `exeat-egress-anthropic-placeholder`, `exeat-egress-openai-placeholder` and `exeat-egress-xai-placeholder`. A longer token, or a real key on the same line, is still refused.
 - **Human edits are respected.** Editing a file in your editor never triggers a rewrite by Almanac, and `updated` only changes on Almanac's own writes.
 
 ## Configuration

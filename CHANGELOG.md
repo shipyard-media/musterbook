@@ -6,6 +6,13 @@ All notable changes to Almanac are recorded here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- Secret tripwire allows the exact tokens `exeat-egress-anthropic-placeholder`,
+  `exeat-egress-openai-placeholder` and `exeat-egress-xai-placeholder`. A longer
+  token, or a real key on the same line, is still refused. `exeat-placeholder-*`
+  stays allowed.
+
 ## [0.1.0] - 2026-12-11
 
 First release.
