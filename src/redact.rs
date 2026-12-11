@@ -2,7 +2,16 @@
 //! Findings never include the matched text, only the kind, field and line.
 use regex::Regex;
 use serde::Serialize;
+use std::borrow::Cow;
 use std::sync::OnceLock;
+
+/// Exact stand-ins exeat injects in place of a provider key. Matched as a whole
+/// whitespace-delimited token: a longer token, or a real key on the same line, is not covered.
+const EGRESS_PLACEHOLDERS: &[&str] = &[
+    "exeat-egress-anthropic-placeholder",
+    "exeat-egress-openai-placeholder",
+    "exeat-egress-xai-placeholder",
+];
 
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 pub struct SecretFinding {
@@ -87,6 +96,44 @@ fn entropy(s: &str) -> f64 {
         .sum()
 }
 
+fn is_egress_placeholder(token: &str) -> bool {
+    EGRESS_PLACEHOLDERS.contains(&token)
+}
+
+/// Blank exact egress-placeholder tokens. The rest of the line stays, so a real key beside
+/// one is still scanned. Only a whole whitespace-delimited token matches.
+fn blank_egress_placeholders(line: &str) -> Cow<'_, str> {
+    if !line.contains("exeat-egress-") {
+        return Cow::Borrowed(line);
+    }
+    let mut out = String::with_capacity(line.len());
+    let mut changed = false;
+    let mut token_start = 0;
+    for (i, c) in line.char_indices() {
+        if c.is_whitespace() {
+            changed |= blank_token(&mut out, &line[token_start..i]);
+            out.push(c);
+            token_start = i + c.len_utf8();
+        }
+    }
+    changed |= blank_token(&mut out, &line[token_start..]);
+    if changed {
+        Cow::Owned(out)
+    } else {
+        Cow::Borrowed(line)
+    }
+}
+
+fn blank_token(out: &mut String, token: &str) -> bool {
+    if is_egress_placeholder(token) {
+        out.push(' ');
+        true
+    } else {
+        out.push_str(token);
+        false
+    }
+}
+
 fn looks_placeholder(v: &str) -> bool {
     let l = v.to_ascii_lowercase();
     l.contains("placeholder")
@@ -108,10 +155,13 @@ pub fn scan(field: &str, text: &str) -> Vec<SecretFinding> {
     for (i, line) in text.lines().enumerate() {
         let ln = i + 1;
         // 1Password references (op://vault/item/field) name a secret without containing it: allowed.
-        let stripped = op_ref_re().replace_all(line, " ");
-        let line: &str = &stripped;
+        let without_op = op_ref_re().replace_all(line, " ");
+        // Exact egress placeholders name a slot. Blank only that token; a real key on the
+        // same line, or a longer token that merely contains one, is still refused.
+        let without_placeholders = blank_egress_placeholders(&without_op);
+        let line: &str = &without_placeholders;
         if line.contains("exeat-placeholder-") && !line.contains("PRIVATE KEY") {
-            // exeat placeholders are the sanctioned stand-in for a real key.
+            // The older exeat-placeholder-* form stays allowed.
             continue;
         }
         for r in rules() {
@@ -138,4 +188,32 @@ pub fn scan(field: &str, text: &str) -> Vec<SecretFinding> {
     }
     out.dedup();
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn egress_placeholders_are_exact_tokens() {
+        for p in EGRESS_PLACEHOLDERS {
+            assert!(
+                scan("body", &format!("Bearer {p}")).is_empty(),
+                "{p} alone is allowed"
+            );
+            assert!(
+                !scan("body", &format!("Bearer {p}X")).is_empty(),
+                "a suffix on {p} is a different token"
+            );
+            assert!(
+                !scan("body", &format!("Bearer X{p}")).is_empty(),
+                "a prefix on {p} is a different token"
+            );
+        }
+        assert!(scan(
+            "body",
+            "Bearer exeat-egress-anthropic-placeholder exeat-egress-openai-placeholder"
+        )
+        .is_empty());
+    }
 }
