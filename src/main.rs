@@ -1,14 +1,18 @@
-use clap::{Parser, Subcommand};
 use almanac::index::SearchOpts;
 use almanac::store::{default_root, Store, WriteReq, CORPORA};
 use almanac::{doctor, mcp, schema, watch, Error};
+use clap::{Parser, Subcommand};
 use serde_json::json;
 use std::io::{Read, Write};
 use std::path::PathBuf;
 use std::process::ExitCode;
 
 #[derive(Parser)]
-#[command(name = "almanac", version, about = "Almanac memory, skills and routines: plain Markdown, rebuildable SQLite FTS5 index, MCP server")]
+#[command(
+    name = "almanac",
+    version,
+    about = "Almanac memory, skills and routines: plain Markdown, rebuildable SQLite FTS5 index, MCP server"
+)]
 struct Cli {
     /// Almanac root (default: $ALMANAC_HOME or ~/Almanac)
     #[arg(long, global = true)]
@@ -157,7 +161,17 @@ fn run(cli: Cli, store: Store) -> Result<ExitCode, Error> {
             println!("initialised {}", store.root.display());
         }
         Cmd::Add { what } => match what {
-            Add::Memory { title, body, stdin, kind, tags, path, source, repo, overwrite } => {
+            Add::Memory {
+                title,
+                body,
+                stdin,
+                kind,
+                tags,
+                path,
+                source,
+                repo,
+                overwrite,
+            } => {
                 let body = if stdin {
                     let mut s = String::new();
                     std::io::stdin().read_to_string(&mut s)?;
@@ -165,28 +179,95 @@ fn run(cli: Cli, store: Store) -> Result<ExitCode, Error> {
                 } else {
                     body.unwrap_or_default()
                 };
-                let repo = repo.map(|v| almanac::repo::resolve_value(&v, &std::env::current_dir().unwrap_or_default()));
-                let r = store.write_memory(&WriteReq { path, title, body, kind: Some(kind), tags, source, repo, overwrite, ..Default::default() })?;
+                let repo = repo.map(|v| {
+                    almanac::repo::resolve_value(&v, &std::env::current_dir().unwrap_or_default())
+                });
+                let r = store.write_memory(&WriteReq {
+                    path,
+                    title,
+                    body,
+                    kind: Some(kind),
+                    tags,
+                    source,
+                    repo,
+                    overwrite,
+                    ..Default::default()
+                })?;
                 println!("{}  {}", r.path, r.id);
             }
-            Add::Skill { name, description, body, overwrite } => {
-                println!("{}", store.add_skill(&name, &description, &body.unwrap_or_else(|| "Describe the steps here.".into()), overwrite)?);
+            Add::Skill {
+                name,
+                description,
+                body,
+                overwrite,
+            } => {
+                println!(
+                    "{}",
+                    store.add_skill(
+                        &name,
+                        &description,
+                        &body.unwrap_or_else(|| "Describe the steps here.".into()),
+                        overwrite
+                    )?
+                );
             }
-            Add::Routine { name, schedule, skill, body, overwrite } => {
-                println!("{}", store.add_routine(&name, &schedule, skill.as_deref(), &body.unwrap_or_else(|| "Prompt text.".into()), overwrite)?);
+            Add::Routine {
+                name,
+                schedule,
+                skill,
+                body,
+                overwrite,
+            } => {
+                println!(
+                    "{}",
+                    store.add_routine(
+                        &name,
+                        &schedule,
+                        skill.as_deref(),
+                        &body.unwrap_or_else(|| "Prompt text.".into()),
+                        overwrite
+                    )?
+                );
             }
         },
-        Cmd::Search { query, scope, kind, tag, limit, repo, json } => {
-            let corpora = if scope == "all" { CORPORA.iter().map(|s| s.to_string()).collect() } else { vec![scope] };
+        Cmd::Search {
+            query,
+            scope,
+            kind,
+            tag,
+            limit,
+            repo,
+            json,
+        } => {
+            let corpora = if scope == "all" {
+                CORPORA.iter().map(|s| s.to_string()).collect()
+            } else {
+                vec![scope]
+            };
             let repo_ids = repo.map(|v| {
-                let r = almanac::repo::resolve_value(&v, &std::env::current_dir().unwrap_or_default());
+                let r =
+                    almanac::repo::resolve_value(&v, &std::env::current_dir().unwrap_or_default());
                 let mut ids = vec![r];
-                if let Ok(d) = std::fs::canonicalize(&v) { ids.extend(almanac::repo::detect(&d).ids()); }
+                if let Ok(d) = std::fs::canonicalize(&v) {
+                    ids.extend(almanac::repo::detect(&d).ids());
+                }
                 ids
             });
-            let hits = store.search(&query.join(" "), &SearchOpts { corpora, kind, tag, limit, repo_ids })?;
+            let hits = store.search(
+                &query.join(" "),
+                &SearchOpts {
+                    corpora,
+                    kind,
+                    tag,
+                    limit,
+                    repo_ids,
+                },
+            )?;
             if json {
-                println!("{}", serde_json::to_string_pretty(&json!({"results": hits}))?);
+                println!(
+                    "{}",
+                    serde_json::to_string_pretty(&json!({"results": hits}))?
+                );
             } else if hits.is_empty() {
                 println!("no results");
             } else {
@@ -207,14 +288,27 @@ fn run(cli: Cli, store: Store) -> Result<ExitCode, Error> {
             }
         }
         Cmd::Paths { json } => {
-            let extras: Vec<String> = store.extra_mounts().into_iter().map(|(p, d)| format!("{p} <- {}", d.display())).collect();
+            let extras: Vec<String> = store
+                .extra_mounts()
+                .into_iter()
+                .map(|(p, d)| format!("{p} <- {}", d.display()))
+                .collect();
             if json {
-                println!("{}", serde_json::to_string_pretty(&json!({"root": store.root, "cache": store.cache_dir(), "index": store.index_file(), "extra_roots": store.extra.iter().map(|e| json!({"path": e.path, "kind": e.kind, "readonly": e.readonly})).collect::<Vec<_>>() }))?);
+                println!(
+                    "{}",
+                    serde_json::to_string_pretty(
+                        &json!({"root": store.root, "cache": store.cache_dir(), "index": store.index_file(), "extra_roots": store.extra.iter().map(|e| json!({"path": e.path, "kind": e.kind, "readonly": e.readonly})).collect::<Vec<_>>() })
+                    )?
+                );
             } else {
                 println!("root   {}", store.root.display());
                 println!("cache  {}", store.cache_dir().display());
-                for x in extras { println!("extra  {x} (read-only)"); }
-                if let Some(e) = &store.config_error { println!("config error: {e}"); }
+                for x in extras {
+                    println!("extra  {x} (read-only)");
+                }
+                if let Some(e) = &store.config_error {
+                    println!("config error: {e}");
+                }
             }
         }
         Cmd::Reindex => {
@@ -225,10 +319,21 @@ fn run(cli: Cli, store: Store) -> Result<ExitCode, Error> {
             let f = doctor::run(&store, fix)?;
             let errors = f.iter().filter(|x| x.severity == "error").count();
             if json {
-                println!("{}", serde_json::to_string_pretty(&json!({"ok": errors == 0, "errors": errors, "findings": f}))?);
+                println!(
+                    "{}",
+                    serde_json::to_string_pretty(
+                        &json!({"ok": errors == 0, "errors": errors, "findings": f})
+                    )?
+                );
             } else {
                 for x in &f {
-                    println!("{:5} {:20} {}  {}", x.severity, x.code, x.path.as_deref().unwrap_or("-"), x.message);
+                    println!(
+                        "{:5} {:20} {}  {}",
+                        x.severity,
+                        x.code,
+                        x.path.as_deref().unwrap_or("-"),
+                        x.message
+                    );
                 }
                 println!("{} finding(s), {} error(s)", f.len(), errors);
             }
@@ -240,11 +345,20 @@ fn run(cli: Cli, store: Store) -> Result<ExitCode, Error> {
             store.sync_index()?;
             let h = watch::start(store.clone(), poll);
             eprintln!("watching {} ({})", store.root.display(), h.backend);
-            loop { std::thread::sleep(std::time::Duration::from_secs(3600)); }
+            loop {
+                std::thread::sleep(std::time::Duration::from_secs(3600));
+            }
         }
-        Cmd::Mcp { no_watch, underscore_names } => {
+        Cmd::Mcp {
+            no_watch,
+            underscore_names,
+        } => {
             store.init()?;
-            let _w = if no_watch { None } else { Some(watch::start(store.clone(), false)) };
+            let _w = if no_watch {
+                None
+            } else {
+                Some(watch::start(store.clone(), false))
+            };
             let stdin = std::io::stdin();
             let stdout = std::io::stdout();
             mcp::serve(store, underscore_names, stdin.lock(), stdout.lock())?;
@@ -260,7 +374,11 @@ fn run(cli: Cli, store: Store) -> Result<ExitCode, Error> {
                 "routine" => schema::ROUTINE,
                 "plan" => schema::PLAN,
                 "common" => schema::COMMON,
-                _ => return Err(Error::Invalid("schema must be memory, skill, routine, plan or common".into())),
+                _ => {
+                    return Err(Error::Invalid(
+                        "schema must be memory, skill, routine, plan or common".into(),
+                    ))
+                }
             };
             print!("{s}");
         }

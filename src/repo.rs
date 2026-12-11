@@ -16,7 +16,10 @@ pub struct RepoInfo {
 impl RepoInfo {
     /// The identity written to a memory's `repo` key: the first remote, else the path.
     pub fn primary(&self) -> String {
-        self.remotes.first().cloned().unwrap_or_else(|| self.base().display().to_string())
+        self.remotes
+            .first()
+            .cloned()
+            .unwrap_or_else(|| self.base().display().to_string())
     }
 
     /// Every spelling a memory's `repo` may use to refer to this repository: all remotes and the path.
@@ -42,7 +45,11 @@ pub fn normalize(s: &str) -> String {
     let t = s.trim();
     if t.starts_with('/') || t == "~" || t.starts_with("~/") {
         let p = t.trim_end_matches('/');
-        return if p.is_empty() { "/".into() } else { p.to_string() };
+        return if p.is_empty() {
+            "/".into()
+        } else {
+            p.to_string()
+        };
     }
     if let Some(rest) = t.strip_prefix("file://") {
         return normalize(rest);
@@ -133,10 +140,18 @@ fn config_path(root: &Path) -> Option<PathBuf> {
     }
     let t = std::fs::read_to_string(&dot).ok()?;
     let gitdir = t.lines().find_map(|l| l.strip_prefix("gitdir:"))?.trim();
-    let gd = if Path::new(gitdir).is_absolute() { PathBuf::from(gitdir) } else { root.join(gitdir) };
+    let gd = if Path::new(gitdir).is_absolute() {
+        PathBuf::from(gitdir)
+    } else {
+        root.join(gitdir)
+    };
     let common = std::fs::read_to_string(gd.join("commondir")).ok().map(|c| {
         let c = c.trim();
-        if Path::new(c).is_absolute() { PathBuf::from(c) } else { gd.join(c) }
+        if Path::new(c).is_absolute() {
+            PathBuf::from(c)
+        } else {
+            gd.join(c)
+        }
     });
     Some(common.unwrap_or(gd).join("config"))
 }
@@ -145,10 +160,16 @@ fn config_path(root: &Path) -> Option<PathBuf> {
 /// identity"; anything else is taken as a remote URL or path and normalised.
 pub fn resolve_value(v: &str, cwd: &Path) -> String {
     let p = if let Some(r) = v.strip_prefix("~/") {
-        dirs::home_dir().map(|h| h.join(r)).unwrap_or_else(|| PathBuf::from(v))
+        dirs::home_dir()
+            .map(|h| h.join(r))
+            .unwrap_or_else(|| PathBuf::from(v))
     } else {
         let p = PathBuf::from(v);
-        if p.is_absolute() { p } else { cwd.join(p) }
+        if p.is_absolute() {
+            p
+        } else {
+            cwd.join(p)
+        }
     };
     if p.is_dir() {
         detect(&p).primary()

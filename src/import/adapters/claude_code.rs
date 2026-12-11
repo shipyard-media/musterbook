@@ -54,7 +54,8 @@ fn discover(path: &Path) -> Vec<PathBuf> {
         }
     }
     // the folder itself is an auto memory folder
-    let is_mem_dir = path.file_name().map(|n| n == "memory").unwrap_or(false) || path.join("MEMORY.md").is_file();
+    let is_mem_dir = path.file_name().map(|n| n == "memory").unwrap_or(false)
+        || path.join("MEMORY.md").is_file();
     if is_mem_dir {
         set.extend(walk(path, 2, &md));
     }
@@ -62,32 +63,60 @@ fn discover(path: &Path) -> Vec<PathBuf> {
 }
 
 fn one(root: &Path, file: &Path) -> Result<Parsed> {
-    let name = file.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+    let name = file
+        .file_name()
+        .map(|n| n.to_string_lossy().to_string())
+        .unwrap_or_default();
     let lab = label(root, file);
     if name == "MEMORY.md" {
         let mut p = Parsed::default();
-        p.skipped.push(Skip { origin: lab, reason: "auto memory index (MEMORY.md); its topic files are imported instead".into() });
+        p.skipped.push(Skip {
+            origin: lab,
+            reason: "auto memory index (MEMORY.md); its topic files are imported instead".into(),
+        });
         return Ok(p);
     }
     let text = read_text(file)?;
     let parsed = doc::parse(&text);
     let ty = fm_str(&parsed.fm, &["type"]).map(|t| t.to_ascii_lowercase());
-    let in_mem_dir = file.parent().and_then(|p| p.file_name()).map(|n| n == "memory").unwrap_or(false);
-    if ty.as_deref().map(|t| AUTO_TYPES.contains(&t)).unwrap_or(false) && (in_mem_dir || parsed.fm.is_some()) {
+    let in_mem_dir = file
+        .parent()
+        .and_then(|p| p.file_name())
+        .map(|n| n == "memory")
+        .unwrap_or(false);
+    if ty
+        .as_deref()
+        .map(|t| AUTO_TYPES.contains(&t))
+        .unwrap_or(false)
+        && (in_mem_dir || parsed.fm.is_some())
+    {
         return Ok(auto_memory(root, file, &lab, &parsed, ty.unwrap()));
     }
     let user = under_home(file, ".claude");
     let kind = if user { "preference" } else { "project" };
     let is_rule = file.components().any(|c| c.as_os_str() == "rules");
     let paths = fm_list(&parsed.fm, &["paths"]);
-    let scope = if is_rule && !paths.is_empty() { Some(format!("Applies to: {}", paths.join(", "))) } else { None };
-    let tags: Vec<&str> = vec!["claude-code", if user { "user" } else { "project" }, if is_rule { "rule" } else { "instructions" }];
+    let scope = if is_rule && !paths.is_empty() {
+        Some(format!("Applies to: {}", paths.join(", ")))
+    } else {
+        None
+    };
+    let tags: Vec<&str> = vec![
+        "claude-code",
+        if user { "user" } else { "project" },
+        if is_rule { "rule" } else { "instructions" },
+    ];
     instruction_candidates("claude-code", root, file, kind, &tags, scope.as_deref())
 }
 
 fn auto_memory(root: &Path, file: &Path, lab: &str, p: &doc::Parsed, ty: String) -> Parsed {
-    let stem = file.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
-    let title = fm_str(&p.fm, &["name", "title"]).or_else(|| doc::first_h1(&p.body)).unwrap_or_else(|| humanize(&stem));
+    let stem = file
+        .file_stem()
+        .map(|s| s.to_string_lossy().to_string())
+        .unwrap_or_default();
+    let title = fm_str(&p.fm, &["name", "title"])
+        .or_else(|| doc::first_h1(&p.body))
+        .unwrap_or_else(|| humanize(&stem));
     let desc = fm_str(&p.fm, &["description"]);
     let mut body = p.body.trim().to_string();
     if let Some(d) = desc {
@@ -100,8 +129,12 @@ fn auto_memory(root: &Path, file: &Path, lab: &str, p: &doc::Parsed, ty: String)
         "project" => "project",
         _ => "fact",
     };
-    let modified = fm_str(&p.fm, &["modified", "updated"]).and_then(|s| norm_ts(&s)).or_else(|| mtime_ts(file));
-    let created = fm_str(&p.fm, &["created"]).and_then(|s| norm_ts(&s)).or_else(|| modified.clone());
+    let modified = fm_str(&p.fm, &["modified", "updated"])
+        .and_then(|s| norm_ts(&s))
+        .or_else(|| mtime_ts(file));
+    let created = fm_str(&p.fm, &["created"])
+        .and_then(|s| norm_ts(&s))
+        .or_else(|| modified.clone());
     let mut out = Parsed::default();
     out.candidates.push(Candidate {
         id: String::new(),
@@ -117,9 +150,18 @@ fn auto_memory(root: &Path, file: &Path, lab: &str, p: &doc::Parsed, ty: String)
         confidence: None,
         repo: None,
         path: {
-            let proj = file.parent().and_then(|m| m.parent()).and_then(|p| p.file_name()).map(|n| doc::slug(&n.to_string_lossy())).unwrap_or_default();
+            let proj = file
+                .parent()
+                .and_then(|m| m.parent())
+                .and_then(|p| p.file_name())
+                .map(|n| doc::slug(&n.to_string_lossy()))
+                .unwrap_or_default();
             let stem = doc::slug(&stem);
-            if proj.is_empty() { stem } else { format!("{proj}/{stem}") }
+            if proj.is_empty() {
+                stem
+            } else {
+                format!("{proj}/{stem}")
+            }
         },
     });
     let _ = root;

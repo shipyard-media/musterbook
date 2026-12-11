@@ -62,16 +62,28 @@ pub enum Scope {
 }
 
 /// Skills folder for a target. `home` and `cwd` are passed in so tests need no environment.
-pub fn skills_dir(target: &str, scope: Scope, home: &Path, cwd: &Path, store: &Store) -> Result<PathBuf> {
+pub fn skills_dir(
+    target: &str,
+    scope: Scope,
+    home: &Path,
+    cwd: &Path,
+    store: &Store,
+) -> Result<PathBuf> {
     let base = match scope {
         Scope::User => home,
         Scope::Project => cwd,
     };
     if let Some(d) = target.strip_prefix("dir:") {
         if d.is_empty() {
-            return Err(Error::Invalid("dir: needs a path, e.g. dir:~/my-skills".into()));
+            return Err(Error::Invalid(
+                "dir: needs a path, e.g. dir:~/my-skills".into(),
+            ));
         }
-        let p = if let Some(r) = d.strip_prefix("~/") { home.join(r) } else { PathBuf::from(d) };
+        let p = if let Some(r) = d.strip_prefix("~/") {
+            home.join(r)
+        } else {
+            PathBuf::from(d)
+        };
         return Ok(if p.is_relative() { cwd.join(p) } else { p });
     }
     if target == "store" {
@@ -95,20 +107,38 @@ pub struct Installed {
 pub fn install(dir: &Path, force: bool, dry_run: bool) -> Result<Installed> {
     let dest = dir.join(SKILL_NAME).join("SKILL.md");
     if dest.is_symlink() {
-        return Err(Error::InvalidPath(format!("{} is a symlink; refusing to write through it", dest.display())));
+        return Err(Error::InvalidPath(format!(
+            "{} is a symlink; refusing to write through it",
+            dest.display()
+        )));
     }
     let want = SKILL_MD.as_bytes();
     let cur = std::fs::read(&dest).ok();
     let (expect, status) = match &cur {
         None => (Expect::Absent, "installed"),
-        Some(b) if hash_bytes(b) == hash_bytes(want) => return Ok(Installed { path: dest, status: "already up to date" }),
+        Some(b) if hash_bytes(b) == hash_bytes(want) => {
+            return Ok(Installed {
+                path: dest,
+                status: "already up to date",
+            })
+        }
         Some(b) if force => (Expect::Hash(hash_bytes(b)), "replaced"),
         Some(_) => {
-            return Err(Error::Exists(format!("{} differs from the bundled skill (pass --force to replace it)", dest.display())));
+            return Err(Error::Exists(format!(
+                "{} differs from the bundled skill (pass --force to replace it)",
+                dest.display()
+            )));
         }
     };
     if dry_run {
-        return Ok(Installed { path: dest, status: if cur.is_some() { "would replace" } else { "would install" } });
+        return Ok(Installed {
+            path: dest,
+            status: if cur.is_some() {
+                "would replace"
+            } else {
+                "would install"
+            },
+        });
     }
     write_atomic(&dest, want, &expect)?;
     Ok(Installed { path: dest, status })
@@ -132,7 +162,11 @@ fn read_tree(dir: &Path, rel: &str, out: &mut Vec<(String, Vec<u8>)>, depth: usi
         if n.starts_with('.') {
             continue;
         }
-        let r = if rel.is_empty() { n.clone() } else { format!("{rel}/{n}") };
+        let r = if rel.is_empty() {
+            n.clone()
+        } else {
+            format!("{rel}/{n}")
+        };
         let ft = e.file_type()?;
         if ft.is_symlink() {
             continue; // never follow links out of the store
@@ -150,7 +184,10 @@ fn read_tree(dir: &Path, rel: &str, out: &mut Vec<(String, Vec<u8>)>, depth: usi
 pub fn store_skills(store: &Store) -> Result<Vec<SkillSrc>> {
     let mut v = Vec::new();
     if let Ok(rd) = std::fs::read_dir(store.root.join("skills")) {
-        let mut ds: Vec<_> = rd.flatten().filter(|e| e.file_type().map(|t| t.is_dir()).unwrap_or(false)).collect();
+        let mut ds: Vec<_> = rd
+            .flatten()
+            .filter(|e| e.file_type().map(|t| t.is_dir()).unwrap_or(false))
+            .collect();
         ds.sort_by_key(|e| e.file_name());
         for d in ds {
             let name = d.file_name().to_string_lossy().to_string();
@@ -159,11 +196,19 @@ pub fn store_skills(store: &Store) -> Result<Vec<SkillSrc>> {
             }
             let mut files = Vec::new();
             read_tree(&d.path(), "", &mut files, 0)?;
-            v.push(SkillSrc { name, dir: Some(d.path()), files });
+            v.push(SkillSrc {
+                name,
+                dir: Some(d.path()),
+                files,
+            });
         }
     }
     if !v.iter().any(|s| s.name == SKILL_NAME) {
-        v.push(SkillSrc { name: SKILL_NAME.into(), dir: None, files: vec![("SKILL.md".into(), SKILL_MD.as_bytes().to_vec())] });
+        v.push(SkillSrc {
+            name: SKILL_NAME.into(),
+            dir: None,
+            files: vec![("SKILL.md".into(), SKILL_MD.as_bytes().to_vec())],
+        });
     }
     Ok(v)
 }
@@ -180,7 +225,10 @@ pub struct Placed {
 pub fn copy_skill(dir: &Path, s: &SkillSrc, force: bool, dry_run: bool) -> Result<&'static str> {
     let root = dir.join(&s.name);
     if root.is_symlink() {
-        return Err(Error::InvalidPath(format!("{} is a symlink (a linked skill); remove it first or use --link", root.display())));
+        return Err(Error::InvalidPath(format!(
+            "{} is a symlink (a linked skill); remove it first or use --link",
+            root.display()
+        )));
     }
     let mut plan: Vec<(PathBuf, &Vec<u8>, Expect)> = Vec::new();
     let mut differs = false;
@@ -188,7 +236,10 @@ pub fn copy_skill(dir: &Path, s: &SkillSrc, force: bool, dry_run: bool) -> Resul
     for (rel, bytes) in &s.files {
         let dest = root.join(rel);
         if dest.is_symlink() {
-            return Err(Error::InvalidPath(format!("{} is a symlink; refusing to write through it", dest.display())));
+            return Err(Error::InvalidPath(format!(
+                "{} is a symlink; refusing to write through it",
+                dest.display()
+            )));
         }
         match std::fs::read(&dest) {
             Ok(cur) if cur == *bytes => {}
@@ -206,15 +257,28 @@ pub fn copy_skill(dir: &Path, s: &SkillSrc, force: bool, dry_run: bool) -> Resul
         return Ok("already up to date");
     }
     if differs && !force {
-        return Err(Error::Exists(format!("{} differs from the store's copy (pass --force to replace it)", root.display())));
+        return Err(Error::Exists(format!(
+            "{} differs from the store's copy (pass --force to replace it)",
+            root.display()
+        )));
     }
     if dry_run {
-        return Ok(if differs { "would replace" } else { "would install" });
+        return Ok(if differs {
+            "would replace"
+        } else {
+            "would install"
+        });
     }
     for (dest, bytes, expect) in plan {
         write_atomic(&dest, bytes, &expect)?;
     }
-    Ok(if differs { "replaced" } else if absent == s.files.len() { "installed" } else { "completed" })
+    Ok(if differs {
+        "replaced"
+    } else if absent == s.files.len() {
+        "installed"
+    } else {
+        "completed"
+    })
 }
 
 /// Symlink `dir/<name>` to the store's skill folder.
@@ -231,7 +295,10 @@ pub fn link_skill(dir: &Path, s: &SkillSrc, force: bool, dry_run: bool) -> Resul
                 return Ok("already linked");
             }
             if !force {
-                return Err(Error::Exists(format!("{} is a link to somewhere else (pass --force to repoint it)", dest.display())));
+                return Err(Error::Exists(format!(
+                    "{} is a link to somewhere else (pass --force to repoint it)",
+                    dest.display()
+                )));
             }
         }
         Ok(_) => {
@@ -254,25 +321,48 @@ pub fn link_skill(dir: &Path, s: &SkillSrc, force: bool, dry_run: bool) -> Resul
 fn present(t: &targets::Target, scope: Scope, ctx: &Ctx) -> bool {
     match scope {
         Scope::User => {
-            targets::exists(&ctx.tool_home(t)) || ctx.home.join(t.skills_user).parent().is_some_and(targets::exists)
+            targets::exists(&ctx.tool_home(t))
+                || ctx
+                    .home
+                    .join(t.skills_user)
+                    .parent()
+                    .is_some_and(targets::exists)
         }
-        Scope::Project => t.detect_repo.iter().any(|d| targets::exists(&ctx.cwd.join(d))),
+        Scope::Project => t
+            .detect_repo
+            .iter()
+            .any(|d| targets::exists(&ctx.cwd.join(d))),
     }
 }
 
 /// Install every store skill into each chosen tool's skills folder.
-pub fn install_all(store: &Store, ctx: &Ctx, tools: &[String], scope: Scope, link: bool, force: bool, dry_run: bool) -> Result<(Vec<Placed>, Vec<String>)> {
+pub fn install_all(
+    store: &Store,
+    ctx: &Ctx,
+    tools: &[String],
+    scope: Scope,
+    link: bool,
+    force: bool,
+    dry_run: bool,
+) -> Result<(Vec<Placed>, Vec<String>)> {
     let skills = store_skills(store)?;
     let mut dests: Vec<(String, PathBuf)> = Vec::new();
     if tools.is_empty() {
         for t in targets::TARGETS {
             if present(t, scope, ctx) {
-                dests.push((t.name.to_string(), skills_dir(t.name, scope, &ctx.home, &ctx.cwd, store)?));
+                dests.push((
+                    t.name.to_string(),
+                    skills_dir(t.name, scope, &ctx.home, &ctx.cwd, store)?,
+                ));
             }
         }
     } else {
         for t in tools {
-            for sel in if t == "store" || t.starts_with("dir:") { vec![None] } else { targets::parse_one(t, ctx)?.into_iter().map(Some).collect() } {
+            for sel in if t == "store" || t.starts_with("dir:") {
+                vec![None]
+            } else {
+                targets::parse_one(t, ctx)?.into_iter().map(Some).collect()
+            } {
                 let name = sel.as_ref().map(|s| s.name()).unwrap_or_else(|| t.clone());
                 let key = match &sel {
                     Some(targets::Sel::Tool(tt)) => tt.name.to_string(),
@@ -292,9 +382,18 @@ pub fn install_all(store: &Store, ctx: &Ctx, tools: &[String], scope: Scope, lin
             continue; // the store is the source
         }
         for s in &skills {
-            let r = if link { link_skill(dir, s, force, dry_run) } else { copy_skill(dir, s, force, dry_run) };
+            let r = if link {
+                link_skill(dir, s, force, dry_run)
+            } else {
+                copy_skill(dir, s, force, dry_run)
+            };
             match r {
-                Ok(status) => placed.push(Placed { target: name.clone(), skill: s.name.clone(), path: dir.join(&s.name), status: status.into() }),
+                Ok(status) => placed.push(Placed {
+                    target: name.clone(),
+                    skill: s.name.clone(),
+                    path: dir.join(&s.name),
+                    status: status.into(),
+                }),
                 Err(e) => errors.push(format!("{name}: {}: {e}", s.name)),
             }
         }
@@ -305,15 +404,29 @@ pub fn install_all(store: &Store, ctx: &Ctx, tools: &[String], scope: Scope, lin
 pub fn run(store: &Store, a: SkillArgs) -> Result<i32> {
     match a.cmd {
         SkillCmd::Show => print!("{SKILL_MD}"),
-        SkillCmd::Install { target, all, link, scope, force, dry_run } => {
+        SkillCmd::Install {
+            target,
+            all,
+            link,
+            scope,
+            force,
+            dry_run,
+        } => {
             let ctx = Ctx::from_process()?;
             if all {
-                let (placed, errors) = install_all(store, &ctx, &target, scope, link, force, dry_run)?;
+                let (placed, errors) =
+                    install_all(store, &ctx, &target, scope, link, force, dry_run)?;
                 if placed.is_empty() && errors.is_empty() {
                     println!("no agent tools found on this machine; name them with --target (claude-code, codex, cursor, grok-build, dir:<path>)");
                 }
                 for p in &placed {
-                    println!("{:18} {:18} {}  [{}]", p.status, p.skill, p.path.display(), p.target);
+                    println!(
+                        "{:18} {:18} {}  [{}]",
+                        p.status,
+                        p.skill,
+                        p.path.display(),
+                        p.target
+                    );
                 }
                 for e in &errors {
                     println!("not installed: {e}");
@@ -324,7 +437,9 @@ pub fn run(store: &Store, a: SkillArgs) -> Result<i32> {
                 return Ok(if errors.is_empty() { 0 } else { 1 });
             }
             if target.len() != 1 {
-                return Err(Error::Invalid("pass exactly one --target (or use --all)".into()));
+                return Err(Error::Invalid(
+                    "pass exactly one --target (or use --all)".into(),
+                ));
             }
             let dir = skills_dir(&target[0], scope, &ctx.home, &ctx.cwd, store)?;
             let r = install(&dir, force, dry_run)?;

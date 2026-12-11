@@ -82,14 +82,29 @@ fn tool_defs() -> Value {
     ])
 }
 
-fn s<'a>(a: &'a Value, k: &str) -> Option<&'a str> { a.get(k).and_then(|v| v.as_str()) }
+fn s<'a>(a: &'a Value, k: &str) -> Option<&'a str> {
+    a.get(k).and_then(|v| v.as_str())
+}
 fn strs(a: &Value, k: &str) -> Vec<String> {
-    a.get(k).and_then(|v| v.as_array()).map(|x| x.iter().filter_map(|i| i.as_str().map(String::from)).collect()).unwrap_or_default()
+    a.get(k)
+        .and_then(|v| v.as_array())
+        .map(|x| {
+            x.iter()
+                .filter_map(|i| i.as_str().map(String::from))
+                .collect()
+        })
+        .unwrap_or_default()
 }
 
 impl Server {
     pub fn new(store: Store, underscore_names: bool) -> Server {
-        Server { store, client: "unknown".into(), protocol: LATEST.into(), underscore_names, cwd: None }
+        Server {
+            store,
+            client: "unknown".into(),
+            protocol: LATEST.into(),
+            underscore_names,
+            cwd: None,
+        }
     }
 
     /// Set the directory used to scope `memory.search` (and to resolve `repo: "."`).
@@ -109,7 +124,11 @@ impl Server {
             Some("all") | Some("*") => None,
             Some(v) => {
                 let mut ids = vec![crate::repo::resolve_value(v, &self.cwd())];
-                let p = if v == "." { self.cwd() } else { self.cwd().join(v) };
+                let p = if v == "." {
+                    self.cwd()
+                } else {
+                    self.cwd().join(v)
+                };
                 if p.is_dir() {
                     ids.extend(crate::repo::detect(&p).ids());
                 }
@@ -120,12 +139,21 @@ impl Server {
     }
 
     fn source(&self, a: &Value) -> String {
-        s(a, "source").map(String::from).unwrap_or_else(|| format!("mcp:{}", self.client))
+        s(a, "source")
+            .map(String::from)
+            .unwrap_or_else(|| format!("mcp:{}", self.client))
     }
 
     fn call(&self, name: &str, a: &Value) -> Result<Value, Error> {
         // Accept the underscore spelling some clients need (memory_search, memory_import_preview).
-        let canon: String = tool_defs().as_array().unwrap().iter().filter_map(|t| t["name"].as_str()).find(|n| *n == name || n.replace('.', "_") == name).unwrap_or(name).to_string();
+        let canon: String = tool_defs()
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(|t| t["name"].as_str())
+            .find(|n| *n == name || n.replace('.', "_") == name)
+            .unwrap_or(name)
+            .to_string();
         let name = canon.as_str();
         match name {
             "memory.search" => {
@@ -139,7 +167,11 @@ impl Server {
                     corpora,
                     kind: s(a, "kind").map(String::from),
                     tag: s(a, "tag").map(String::from),
-                    limit: a.get("limit").and_then(|v| v.as_u64()).unwrap_or(10).clamp(1, 50) as usize,
+                    limit: a
+                        .get("limit")
+                        .and_then(|v| v.as_u64())
+                        .unwrap_or(10)
+                        .clamp(1, 50) as usize,
                     repo_ids: self.repo_scope(s(a, "repo")),
                 };
                 let scope = o.repo_ids.clone();
@@ -147,15 +179,21 @@ impl Server {
                 Ok(json!({"query": q, "count": hits.len(), "repo_scope": scope, "results": hits}))
             }
             "memory.read" => {
-                let key = s(a, "id").or_else(|| s(a, "path")).ok_or_else(|| Error::Invalid("pass id or path".into()))?;
+                let key = s(a, "id")
+                    .or_else(|| s(a, "path"))
+                    .ok_or_else(|| Error::Invalid("pass id or path".into()))?;
                 let d = self.store.read(key, &["memory", "routines", "plans"])?;
                 Ok(serde_json::to_value(d)?)
             }
             "memory.write" => {
                 let req = WriteReq {
                     path: s(a, "path").map(String::from),
-                    title: s(a, "title").ok_or_else(|| Error::Invalid("title is required".into()))?.to_string(),
-                    body: s(a, "body").ok_or_else(|| Error::Invalid("body is required".into()))?.to_string(),
+                    title: s(a, "title")
+                        .ok_or_else(|| Error::Invalid("title is required".into()))?
+                        .to_string(),
+                    body: s(a, "body")
+                        .ok_or_else(|| Error::Invalid("body is required".into()))?
+                        .to_string(),
                     kind: s(a, "kind").map(String::from),
                     tags: strs(a, "tags"),
                     links: strs(a, "links"),
@@ -163,15 +201,26 @@ impl Server {
                     source: self.source(a),
                     agent: Some(self.client.clone()),
                     repo: s(a, "repo").map(|v| crate::repo::resolve_value(v, &self.cwd())),
-                    overwrite: a.get("overwrite").and_then(|v| v.as_bool()).unwrap_or(false),
+                    overwrite: a
+                        .get("overwrite")
+                        .and_then(|v| v.as_bool())
+                        .unwrap_or(false),
                     expected_hash: s(a, "expected_hash").map(String::from),
                 };
                 Ok(serde_json::to_value(self.store.write_memory(&req)?)?)
             }
             "memory.append" => {
-                let key = s(a, "id").or_else(|| s(a, "path")).ok_or_else(|| Error::Invalid("pass id or path".into()))?;
+                let key = s(a, "id")
+                    .or_else(|| s(a, "path"))
+                    .ok_or_else(|| Error::Invalid("pass id or path".into()))?;
                 let text = s(a, "text").ok_or_else(|| Error::Invalid("text is required".into()))?;
-                let r = self.store.append_memory(key, text, &self.source(a), Some(&self.client), s(a, "expected_hash"))?;
+                let r = self.store.append_memory(
+                    key,
+                    text,
+                    &self.source(a),
+                    Some(&self.client),
+                    s(a, "expected_hash"),
+                )?;
                 Ok(serde_json::to_value(r)?)
             }
             "skills.list" => {
@@ -187,8 +236,15 @@ impl Server {
             }
             "memory.import_preview" => {
                 let plan = crate::import::load_plan(&self.store, s(a, "plan"))?;
-                let diffs = a.get("include_diffs").and_then(|v| v.as_bool()).unwrap_or(true);
-                let limit = a.get("limit").and_then(|v| v.as_u64()).unwrap_or(50).clamp(1, 200) as usize;
+                let diffs = a
+                    .get("include_diffs")
+                    .and_then(|v| v.as_bool())
+                    .unwrap_or(true);
+                let limit = a
+                    .get("limit")
+                    .and_then(|v| v.as_u64())
+                    .unwrap_or(50)
+                    .clamp(1, 200) as usize;
                 Ok(crate::import::summary_json(&plan, diffs, limit))
             }
             _ => Err(Error::Invalid(format!("unknown tool {name}"))),
@@ -203,15 +259,32 @@ impl Server {
             // a response from the client or garbage; ignore
             return id.map(|id| json!({"jsonrpc":"2.0","id":id,"error":{"code":-32600,"message":"invalid request"}}));
         };
-        let err = |code: i64, m: String| id.clone().map(|id| json!({"jsonrpc":"2.0","id":id,"error":{"code":code,"message":m}}));
-        let ok = |r: Value| id.clone().map(|id| json!({"jsonrpc":"2.0","id":id,"result":r}));
+        let err = |code: i64, m: String| {
+            id.clone()
+                .map(|id| json!({"jsonrpc":"2.0","id":id,"error":{"code":code,"message":m}}))
+        };
+        let ok = |r: Value| {
+            id.clone()
+                .map(|id| json!({"jsonrpc":"2.0","id":id,"result":r}))
+        };
         match method {
             "initialize" => {
                 let p = msg.get("params").cloned().unwrap_or(json!({}));
-                let want = p.get("protocolVersion").and_then(|v| v.as_str()).unwrap_or(LATEST);
-                self.protocol = if SUPPORTED.contains(&want) { want.to_string() } else { LATEST.to_string() };
+                let want = p
+                    .get("protocolVersion")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or(LATEST);
+                self.protocol = if SUPPORTED.contains(&want) {
+                    want.to_string()
+                } else {
+                    LATEST.to_string()
+                };
                 if let Some(n) = p.pointer("/clientInfo/name").and_then(|v| v.as_str()) {
-                    self.client = n.chars().filter(|c| c.is_ascii_alphanumeric() || "._-".contains(*c)).take(64).collect();
+                    self.client = n
+                        .chars()
+                        .filter(|c| c.is_ascii_alphanumeric() || "._-".contains(*c))
+                        .take(64)
+                        .collect();
                 }
                 ok(json!({
                     "protocolVersion": self.protocol,
@@ -234,20 +307,34 @@ impl Server {
             }
             "tools/call" => {
                 let p = msg.get("params").cloned().unwrap_or(json!({}));
-                let Some(name) = p.get("name").and_then(|v| v.as_str()) else { return err(-32602, "missing tool name".into()) };
-                let known = tool_defs().as_array().unwrap().iter().any(|t| t["name"].as_str().map(|n| n == name || n.replace('.', "_") == name).unwrap_or(false));
-                if !known { return err(-32602, format!("unknown tool {name}")); }
+                let Some(name) = p.get("name").and_then(|v| v.as_str()) else {
+                    return err(-32602, "missing tool name".into());
+                };
+                let known = tool_defs().as_array().unwrap().iter().any(|t| {
+                    t["name"]
+                        .as_str()
+                        .map(|n| n == name || n.replace('.', "_") == name)
+                        .unwrap_or(false)
+                });
+                if !known {
+                    return err(-32602, format!("unknown tool {name}"));
+                }
                 let args = p.get("arguments").cloned().unwrap_or(json!({}));
                 let res = match self.call(name, &args) {
                     Ok(v) => {
                         let text = serde_json::to_string_pretty(&v).unwrap_or_default();
-                        let mut r = json!({"content":[{"type":"text","text":text}],"isError":false});
-                        if self.protocol == "2025-06-18" { r["structuredContent"] = v; }
+                        let mut r =
+                            json!({"content":[{"type":"text","text":text}],"isError":false});
+                        if self.protocol == "2025-06-18" {
+                            r["structuredContent"] = v;
+                        }
                         r
                     }
                     Err(e) => {
                         let mut body = json!({"error": e.code(), "message": e.to_string()});
-                        if let Error::Secret(f) = &e { body["findings"] = serde_json::to_value(f).unwrap_or_default(); }
+                        if let Error::Secret(f) = &e {
+                            body["findings"] = serde_json::to_value(f).unwrap_or_default();
+                        }
                         json!({"content":[{"type":"text","text": body.to_string()}],"isError":true})
                     }
                 };
@@ -258,15 +345,26 @@ impl Server {
     }
 }
 
-pub fn serve<R: BufRead, W: Write>(store: Store, underscore_names: bool, reader: R, mut writer: W) -> std::io::Result<()> {
+pub fn serve<R: BufRead, W: Write>(
+    store: Store,
+    underscore_names: bool,
+    reader: R,
+    mut writer: W,
+) -> std::io::Result<()> {
     let mut srv = Server::new(store, underscore_names).with_cwd(std::env::current_dir().ok());
     for line in reader.lines() {
         let line = line?;
-        if line.trim().is_empty() { continue; }
+        if line.trim().is_empty() {
+            continue;
+        }
         let resp = match serde_json::from_str::<Value>(&line) {
-            Ok(Value::Array(_)) => Some(json!({"jsonrpc":"2.0","id":null,"error":{"code":-32600,"message":"batching is not supported in protocol 2025-06-18"}})),
+            Ok(Value::Array(_)) => Some(
+                json!({"jsonrpc":"2.0","id":null,"error":{"code":-32600,"message":"batching is not supported in protocol 2025-06-18"}}),
+            ),
             Ok(msg) => srv.handle(&msg),
-            Err(e) => Some(json!({"jsonrpc":"2.0","id":null,"error":{"code":-32700,"message":format!("parse error: {e}")}})),
+            Err(e) => Some(
+                json!({"jsonrpc":"2.0","id":null,"error":{"code":-32700,"message":format!("parse error: {e}")}}),
+            ),
         };
         if let Some(r) = resp {
             writeln!(writer, "{}", r)?;

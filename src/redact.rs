@@ -20,21 +20,39 @@ fn rules() -> &'static Vec<Rule> {
     static R: OnceLock<Vec<Rule>> = OnceLock::new();
     R.get_or_init(|| {
         let defs: &[(&str, &str)] = &[
-            ("private-key-block", r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY( BLOCK)?-----"),
+            (
+                "private-key-block",
+                r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY( BLOCK)?-----",
+            ),
             ("aws-access-key-id", r"\b(AKIA|ASIA)[0-9A-Z]{16}\b"),
             ("anthropic-key", r"\bsk-ant-[A-Za-z0-9_-]{16,}"),
-            ("openai-style-key", r"\bsk-(proj-|live-|svcacct-)?[A-Za-z0-9_-]{24,}"),
-            ("github-token", r"\b(gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,})"),
+            (
+                "openai-style-key",
+                r"\bsk-(proj-|live-|svcacct-)?[A-Za-z0-9_-]{24,}",
+            ),
+            (
+                "github-token",
+                r"\b(gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,})",
+            ),
             ("slack-token", r"\bxox[abprs]-[A-Za-z0-9-]{10,}"),
             ("google-api-key", r"\bAIza[0-9A-Za-z_-]{35}"),
             ("stripe-key", r"\b[rs]k_(live|test)_[0-9A-Za-z]{16,}"),
             ("xai-key", r"\bxai-[A-Za-z0-9]{32,}"),
-            ("jwt", r"\beyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}"),
+            (
+                "jwt",
+                r"\beyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}",
+            ),
             ("bearer-token", r"(?i)\bbearer\s+[A-Za-z0-9._~+/=-]{24,}"),
-            ("url-credentials", r"(?i)\b[a-z][a-z0-9+.-]*://[^\s/:@]+:[^\s/@]{4,}@"),
+            (
+                "url-credentials",
+                r"(?i)\b[a-z][a-z0-9+.-]*://[^\s/:@]+:[^\s/@]{4,}@",
+            ),
         ];
         defs.iter()
-            .map(|(kind, p)| Rule { kind, re: Regex::new(p).expect("valid secret regex") })
+            .map(|(kind, p)| Rule {
+                kind,
+                re: Regex::new(p).expect("valid secret regex"),
+            })
             .collect()
     })
 }
@@ -60,7 +78,13 @@ fn entropy(s: &str) -> f64 {
         *counts.entry(c).or_insert(0usize) += 1;
     }
     let n = s.chars().count() as f64;
-    counts.values().map(|&c| { let p = c as f64 / n; -p * p.log2() }).sum()
+    counts
+        .values()
+        .map(|&c| {
+            let p = c as f64 / n;
+            -p * p.log2()
+        })
+        .sum()
 }
 
 fn looks_placeholder(v: &str) -> bool {
@@ -92,7 +116,11 @@ pub fn scan(field: &str, text: &str) -> Vec<SecretFinding> {
         }
         for r in rules() {
             if r.re.is_match(line) {
-                out.push(SecretFinding { kind: r.kind, field: field.to_string(), line: ln });
+                out.push(SecretFinding {
+                    kind: r.kind,
+                    field: field.to_string(),
+                    line: ln,
+                });
             }
         }
         for cap in assignment_re().captures_iter(line) {
@@ -100,7 +128,11 @@ pub fn scan(field: &str, text: &str) -> Vec<SecretFinding> {
             let has_digit = v.chars().any(|c| c.is_ascii_digit());
             let has_alpha = v.chars().any(|c| c.is_ascii_alphabetic());
             if has_digit && has_alpha && !looks_placeholder(v) && entropy(v) >= 3.0 {
-                out.push(SecretFinding { kind: "credential-assignment", field: field.to_string(), line: ln });
+                out.push(SecretFinding {
+                    kind: "credential-assignment",
+                    field: field.to_string(),
+                    line: ln,
+                });
             }
         }
     }

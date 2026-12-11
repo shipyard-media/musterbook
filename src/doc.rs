@@ -48,10 +48,21 @@ pub struct Parsed {
 
 pub fn parse(text: &str) -> Parsed {
     match split(text) {
-        Err(e) => Parsed { body: text.to_string(), error: Some(e), ..Default::default() },
-        Ok((None, body)) => Parsed { body: body.to_string(), ..Default::default() },
+        Err(e) => Parsed {
+            body: text.to_string(),
+            error: Some(e),
+            ..Default::default()
+        },
+        Ok((None, body)) => Parsed {
+            body: body.to_string(),
+            ..Default::default()
+        },
         Ok((Some(raw), body)) => {
-            let mut p = Parsed { raw_fm: Some(raw.to_string()), body: body.to_string(), ..Default::default() };
+            let mut p = Parsed {
+                raw_fm: Some(raw.to_string()),
+                body: body.to_string(),
+                ..Default::default()
+            };
             match serde_yaml_ng::from_str::<serde_yaml_ng::Value>(raw) {
                 Ok(serde_yaml_ng::Value::Null) => p.fm = Some(Value::Object(Default::default())),
                 Ok(v) => match serde_json::to_value(&v) {
@@ -68,11 +79,17 @@ pub fn parse(text: &str) -> Parsed {
 
 /// Render a YAML scalar for a string, plain when obviously safe, otherwise quoted by serde.
 pub fn scalar(s: &str) -> String {
-    let reserved = ["true", "false", "null", "yes", "no", "on", "off", "~", "y", "n"];
+    let reserved = [
+        "true", "false", "null", "yes", "no", "on", "off", "~", "y", "n",
+    ];
     let plain = !s.is_empty()
         && s.len() <= 120
-        && s.chars().next().map(|c| c.is_ascii_alphanumeric()).unwrap_or(false)
-        && s.chars().all(|c| c.is_ascii_alphanumeric() || " _.,/()'-:".contains(c))
+        && s.chars()
+            .next()
+            .map(|c| c.is_ascii_alphanumeric())
+            .unwrap_or(false)
+        && s.chars()
+            .all(|c| c.is_ascii_alphanumeric() || " _.,/()'-:".contains(c))
         && !s.contains(": ")
         && !s.ends_with(':')
         && !s.ends_with(' ')
@@ -85,12 +102,23 @@ pub fn scalar(s: &str) -> String {
         // serde_yaml_ng emits a quoted or block scalar followed by newline.
         let y = serde_yaml_ng::to_string(s).unwrap_or_else(|_| format!("{s:?}"));
         let y = y.trim_end().to_string();
-        if y.contains('\n') { serde_json::to_string(s).unwrap() } else { y }
+        if y.contains('\n') {
+            serde_json::to_string(s).unwrap()
+        } else {
+            y
+        }
     }
 }
 
 pub fn flow_list(items: &[String]) -> String {
-    format!("[{}]", items.iter().map(|s| scalar(s)).collect::<Vec<_>>().join(", "))
+    format!(
+        "[{}]",
+        items
+            .iter()
+            .map(|s| scalar(s))
+            .collect::<Vec<_>>()
+            .join(", ")
+    )
 }
 
 fn key_of(line: &str) -> Option<&str> {
@@ -99,7 +127,11 @@ fn key_of(line: &str) -> Option<&str> {
     }
     let idx = line.find(':')?;
     let k = &line[..idx];
-    if k.is_empty() || k.contains(' ') { None } else { Some(k) }
+    if k.is_empty() || k.contains(' ') {
+        None
+    } else {
+        Some(k)
+    }
 }
 
 /// Minimal textual edit of top-level scalar keys in a raw front matter block.
@@ -107,7 +139,10 @@ fn key_of(line: &str) -> Option<&str> {
 /// Comments, key order and every other line stay exactly as they were.
 pub fn edit_keys(raw: &str, set: &[(&str, String)], if_missing: &[(&str, String)]) -> String {
     let nl = if raw.contains("\r\n") { "\r\n" } else { "\n" };
-    let mut lines: Vec<String> = raw.split_inclusive('\n').map(|l| l.trim_end_matches(['\n', '\r']).to_string()).collect();
+    let mut lines: Vec<String> = raw
+        .split_inclusive('\n')
+        .map(|l| l.trim_end_matches(['\n', '\r']).to_string())
+        .collect();
     let find = |lines: &Vec<String>, k: &str| lines.iter().position(|l| key_of(l) == Some(k));
     for (k, v) in set {
         let new = format!("{k}: {v}");
@@ -115,7 +150,11 @@ pub fn edit_keys(raw: &str, set: &[(&str, String)], if_missing: &[(&str, String)
             Some(i) => {
                 // drop continuation lines of a previous multi-line value
                 let mut j = i + 1;
-                while j < lines.len() && (lines[j].starts_with(' ') || lines[j].starts_with('\t')) && key_of(&lines[j]).is_none() && !lines[j].trim_start().starts_with("- ") {
+                while j < lines.len()
+                    && (lines[j].starts_with(' ') || lines[j].starts_with('\t'))
+                    && key_of(&lines[j]).is_none()
+                    && !lines[j].trim_start().starts_with("- ")
+                {
                     j += 1;
                 }
                 lines.splice(i..j, [new]);
@@ -134,7 +173,11 @@ pub fn edit_keys(raw: &str, set: &[(&str, String)], if_missing: &[(&str, String)
 }
 
 pub fn render(raw_fm: &str, body: &str) -> String {
-    let fm = if raw_fm.ends_with('\n') { raw_fm.to_string() } else { format!("{raw_fm}\n") };
+    let fm = if raw_fm.ends_with('\n') {
+        raw_fm.to_string()
+    } else {
+        format!("{raw_fm}\n")
+    };
     format!("---\n{fm}---\n{body}")
 }
 
@@ -212,13 +255,17 @@ pub fn chunk(body: &str) -> Vec<(String, String)> {
                 let mut s = para;
                 while s.len() > MAX {
                     let mut cut = MAX;
-                    while !s.is_char_boundary(cut) { cut -= 1; }
+                    while !s.is_char_boundary(cut) {
+                        cut -= 1;
+                    }
                     out.push((h.clone(), s[..cut].to_string()));
                     s = &s[cut..];
                 }
                 buf.push_str(s);
             } else {
-                if !buf.is_empty() { buf.push_str("\n\n"); }
+                if !buf.is_empty() {
+                    buf.push_str("\n\n");
+                }
                 buf.push_str(para);
             }
         }
@@ -250,16 +297,29 @@ pub fn analyze(rel: &str, text: &str) -> Analyzed {
     let p = parse(text);
     let fm = p.fm.clone().unwrap_or(Value::Object(Default::default()));
     let s = |k: &str| fm.get(k).and_then(|v| v.as_str()).map(|x| x.to_string());
-    let stem = std::path::Path::new(rel).file_stem().and_then(|s| s.to_str()).unwrap_or(rel);
+    let stem = std::path::Path::new(rel)
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .unwrap_or(rel);
     let stem = if stem == "SKILL" {
         rel.split('/').nth(1).unwrap_or(stem)
-    } else { stem };
-    let title = s("title").or_else(|| s("name")).or_else(|| first_h1(&p.body)).unwrap_or_else(|| stem.to_string());
+    } else {
+        stem
+    };
+    let title = s("title")
+        .or_else(|| s("name"))
+        .or_else(|| first_h1(&p.body))
+        .unwrap_or_else(|| stem.to_string());
     let doc_id = s("id").or_else(|| s("name"));
     let tags = fm
         .get("tags")
         .and_then(|t| t.as_array())
-        .map(|a| a.iter().filter_map(|x| x.as_str()).collect::<Vec<_>>().join(" "))
+        .map(|a| {
+            a.iter()
+                .filter_map(|x| x.as_str())
+                .collect::<Vec<_>>()
+                .join(" ")
+        })
         .unwrap_or_default();
     let mut chunks = chunk(&p.body);
     if let Some(d) = s("description") {

@@ -37,7 +37,13 @@ pub struct SearchOpts {
 
 impl Default for SearchOpts {
     fn default() -> Self {
-        SearchOpts { corpora: vec!["memory".into()], kind: None, tag: None, limit: 10, repo_ids: None }
+        SearchOpts {
+            corpora: vec!["memory".into()],
+            kind: None,
+            tag: None,
+            limit: 10,
+            repo_ids: None,
+        }
     }
 }
 
@@ -86,18 +92,27 @@ CREATE VIRTUAL TABLE IF NOT EXISTS chunks_fts USING fts5(
 "#;
 
 fn now_ns() -> i64 {
-    std::time::SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_nanos() as i64).unwrap_or(0)
+    std::time::SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_nanos() as i64)
+        .unwrap_or(0)
 }
 
 pub fn mtime_ns(m: &std::fs::Metadata) -> i64 {
-    m.modified().ok().and_then(|t| t.duration_since(UNIX_EPOCH).ok()).map(|d| d.as_nanos() as i64).unwrap_or(0)
+    m.modified()
+        .ok()
+        .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+        .map(|d| d.as_nanos() as i64)
+        .unwrap_or(0)
 }
 
 impl Index {
     pub fn open(root: &Path) -> Result<Index> {
         let conn = Connection::open(root.join("index.sqlite"))?;
         conn.busy_timeout(Duration::from_secs(10))?;
-        conn.execute_batch("PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; PRAGMA foreign_keys=ON;")?;
+        conn.execute_batch(
+            "PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; PRAGMA foreign_keys=ON;",
+        )?;
         let v: i32 = conn.query_row("PRAGMA user_version", [], |r| r.get(0))?;
         if v != SCHEMA_VERSION {
             conn.execute_batch("BEGIN IMMEDIATE")?;
@@ -115,15 +130,30 @@ impl Index {
     }
 
     fn delete_path(tx: &Connection, rel: &str) -> Result<()> {
-        if let Some(id) = tx.query_row("SELECT id FROM docs WHERE path=?1", [rel], |r| r.get::<_, i64>(0)).optional()? {
-            tx.execute("DELETE FROM chunks_fts WHERE rowid IN (SELECT id FROM chunks WHERE doc=?1)", [id])?;
+        if let Some(id) = tx
+            .query_row("SELECT id FROM docs WHERE path=?1", [rel], |r| {
+                r.get::<_, i64>(0)
+            })
+            .optional()?
+        {
+            tx.execute(
+                "DELETE FROM chunks_fts WHERE rowid IN (SELECT id FROM chunks WHERE doc=?1)",
+                [id],
+            )?;
             tx.execute("DELETE FROM chunks WHERE doc=?1", [id])?;
             tx.execute("DELETE FROM docs WHERE id=?1", [id])?;
         }
         Ok(())
     }
 
-    fn upsert(tx: &Connection, rel: &str, bytes: &[u8], mtime: i64, size: i64, hash: &str) -> Result<()> {
+    fn upsert(
+        tx: &Connection,
+        rel: &str,
+        bytes: &[u8],
+        mtime: i64,
+        size: i64,
+        hash: &str,
+    ) -> Result<()> {
         Self::delete_path(tx, rel)?;
         let text = String::from_utf8_lossy(bytes);
         let a = doc::analyze(rel, &text);
@@ -134,7 +164,10 @@ impl Index {
         )?;
         let doc_rowid = tx.last_insert_rowid();
         for (i, (h, t)) in a.chunks.iter().enumerate() {
-            tx.execute("INSERT INTO chunks(doc,ord,heading,text) VALUES (?1,?2,?3,?4)", params![doc_rowid, i as i64, h, t])?;
+            tx.execute(
+                "INSERT INTO chunks(doc,ord,heading,text) VALUES (?1,?2,?3,?4)",
+                params![doc_rowid, i as i64, h, t],
+            )?;
             let cid = tx.last_insert_rowid();
             tx.execute(
                 "INSERT INTO chunks_fts(rowid,text,heading,title,tags) VALUES (?1,?2,?3,?4,?5)",
@@ -146,11 +179,20 @@ impl Index {
 
     /// Index (or re-index, or remove) a single file. `abs` may no longer exist.
     pub fn index_path(&mut self, rel: &str, abs: &Path) -> Result<()> {
-        let tx = self.conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+        let tx = self
+            .conn
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
         match std::fs::read(abs) {
             Ok(bytes) => {
                 let md = std::fs::metadata(abs)?;
-                Self::upsert(&tx, rel, &bytes, mtime_ns(&md), md.len() as i64, &crate::atomic::hash_bytes(&bytes))?;
+                Self::upsert(
+                    &tx,
+                    rel,
+                    &bytes,
+                    mtime_ns(&md),
+                    md.len() as i64,
+                    &crate::atomic::hash_bytes(&bytes),
+                )?;
             }
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Self::delete_path(&tx, rel)?,
             Err(e) => return Err(e.into()),
@@ -162,12 +204,22 @@ impl Index {
     /// Bring the index in line with the files: stat everything, rehash what changed, drop what is gone.
     /// `files`: (index path, filesystem path) pairs.
     pub fn sync(&mut self, files: &[(String, std::path::PathBuf)]) -> Result<SyncStats> {
-        let mut stats = SyncStats { scanned: files.len(), ..Default::default() };
-        let tx = self.conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+        let mut stats = SyncStats {
+            scanned: files.len(),
+            ..Default::default()
+        };
+        let tx = self
+            .conn
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
         let mut existing: HashMap<String, (i64, i64, String, i64)> = HashMap::new();
         {
             let mut st = tx.prepare("SELECT path, mtime_ns, size, hash, indexed_ns FROM docs")?;
-            let rows = st.query_map([], |r| Ok((r.get::<_, String>(0)?, (r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?))))?;
+            let rows = st.query_map([], |r| {
+                Ok((
+                    r.get::<_, String>(0)?,
+                    (r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?),
+                ))
+            })?;
             for r in rows {
                 let (p, v) = r?;
                 existing.insert(p, v);
@@ -176,7 +228,7 @@ impl Index {
         let mut seen: HashSet<&str> = HashSet::new();
         for (rel, abs) in files {
             let rel: &String = rel;
-            let md = match std::fs::metadata(&abs) {
+            let md = match std::fs::metadata(abs) {
                 Ok(m) => m,
                 Err(_) => continue,
             };
@@ -189,23 +241,36 @@ impl Index {
                     stats.unchanged += 1;
                     continue;
                 }
-                let bytes = match std::fs::read(&abs) { Ok(b) => b, Err(_) => continue };
+                let bytes = match std::fs::read(abs) {
+                    Ok(b) => b,
+                    Err(_) => continue,
+                };
                 let h = crate::atomic::hash_bytes(&bytes);
                 if &h == ehash {
-                    tx.execute("UPDATE docs SET mtime_ns=?1,size=?2 WHERE path=?3", params![mt, size, rel])?;
+                    tx.execute(
+                        "UPDATE docs SET mtime_ns=?1,size=?2 WHERE path=?3",
+                        params![mt, size, rel],
+                    )?;
                     stats.unchanged += 1;
                 } else {
                     Self::upsert(&tx, rel, &bytes, mt, size, &h)?;
                     stats.indexed += 1;
                 }
             } else {
-                let bytes = match std::fs::read(&abs) { Ok(b) => b, Err(_) => continue };
+                let bytes = match std::fs::read(abs) {
+                    Ok(b) => b,
+                    Err(_) => continue,
+                };
                 let h = crate::atomic::hash_bytes(&bytes);
                 Self::upsert(&tx, rel, &bytes, mt, size, &h)?;
                 stats.indexed += 1;
             }
         }
-        let gone: Vec<String> = existing.keys().filter(|p| !seen.contains(p.as_str())).cloned().collect();
+        let gone: Vec<String> = existing
+            .keys()
+            .filter(|p| !seen.contains(p.as_str()))
+            .cloned()
+            .collect();
         for p in &gone {
             Self::delete_path(&tx, p)?;
             stats.removed += 1;
@@ -216,16 +281,27 @@ impl Index {
 
     pub fn doc_paths(&self) -> Result<Vec<String>> {
         let mut st = self.conn.prepare("SELECT path FROM docs ORDER BY path")?;
-        let v = st.query_map([], |r| r.get::<_, String>(0))?.collect::<std::result::Result<Vec<_>, _>>()?;
+        let v = st
+            .query_map([], |r| r.get::<_, String>(0))?
+            .collect::<std::result::Result<Vec<_>, _>>()?;
         Ok(v)
     }
 
     pub fn path_for_id(&self, id: &str) -> Result<Option<String>> {
-        Ok(self.conn.query_row("SELECT path FROM docs WHERE doc_id=?1 ORDER BY path LIMIT 1", [id], |r| r.get(0)).optional()?)
+        Ok(self
+            .conn
+            .query_row(
+                "SELECT path FROM docs WHERE doc_id=?1 ORDER BY path LIMIT 1",
+                [id],
+                |r| r.get(0),
+            )
+            .optional()?)
     }
 
     pub fn count_docs(&self) -> Result<i64> {
-        Ok(self.conn.query_row("SELECT count(*) FROM docs", [], |r| r.get(0))?)
+        Ok(self
+            .conn
+            .query_row("SELECT count(*) FROM docs", [], |r| r.get(0))?)
     }
 
     pub fn search(&self, query: &str, o: &SearchOpts) -> Result<Vec<Hit>> {
@@ -238,7 +314,13 @@ impl Index {
             let m = toks
                 .iter()
                 .enumerate()
-                .map(|(i, t)| if i + 1 == n { format!("\"{t}\"*") } else { format!("\"{t}\"") })
+                .map(|(i, t)| {
+                    if i + 1 == n {
+                        format!("\"{t}\"*")
+                    } else {
+                        format!("\"{t}\"")
+                    }
+                })
                 .collect::<Vec<_>>()
                 .join(joiner);
             let mut sql = String::from(
@@ -250,7 +332,14 @@ impl Index {
             );
             let mut binds: Vec<String> = vec![m];
             if !o.corpora.is_empty() {
-                let ph: Vec<String> = o.corpora.iter().map(|c| { binds.push(c.clone()); format!("?{}", binds.len()) }).collect();
+                let ph: Vec<String> = o
+                    .corpora
+                    .iter()
+                    .map(|c| {
+                        binds.push(c.clone());
+                        format!("?{}", binds.len())
+                    })
+                    .collect();
                 sql.push_str(&format!(" AND d.corpus IN ({})", ph.join(",")));
             }
             if let Some(k) = &o.kind {
@@ -259,9 +348,15 @@ impl Index {
             }
             if let Some(t) = &o.tag {
                 binds.push(format!("% {t} %"));
-                sql.push_str(&format!(" AND (' ' || d.tags || ' ') LIKE ?{}", binds.len()));
+                sql.push_str(&format!(
+                    " AND (' ' || d.tags || ' ') LIKE ?{}",
+                    binds.len()
+                ));
             }
-            sql.push_str(&format!(" ORDER BY s, d.path, c.ord LIMIT {}", (o.limit.max(1) * 6).min(600)));
+            sql.push_str(&format!(
+                " ORDER BY s, d.path, c.ord LIMIT {}",
+                (o.limit.max(1) * 6).min(600)
+            ));
             let mut st = self.conn.prepare(&sql)?;
             let rows = st.query_map(rusqlite::params_from_iter(binds.iter()), |r| {
                 let hit = Hit {
@@ -283,8 +378,14 @@ impl Index {
                 let (h, repo) = h?;
                 if let Some(ids) = &o.repo_ids {
                     if h.corpus == "memory" {
-                        if let Some(r) = repo.as_deref().map(crate::repo::normalize).filter(|r| !r.is_empty()) {
-                            if !ids.contains(&r) { continue; }
+                        if let Some(r) = repo
+                            .as_deref()
+                            .map(crate::repo::normalize)
+                            .filter(|r| !r.is_empty())
+                        {
+                            if !ids.contains(&r) {
+                                continue;
+                            }
                         }
                     }
                 }
@@ -306,5 +407,9 @@ impl Index {
 }
 
 fn tokens(q: &str) -> Vec<String> {
-    q.split(|c: char| !c.is_alphanumeric()).filter(|t| !t.is_empty()).map(|t| t.to_lowercase()).take(24).collect()
+    q.split(|c: char| !c.is_alphanumeric())
+        .filter(|t| !t.is_empty())
+        .map(|t| t.to_lowercase())
+        .take(24)
+        .collect()
 }

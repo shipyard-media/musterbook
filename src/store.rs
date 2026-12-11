@@ -18,7 +18,15 @@ pub const CORPORA: [&str; 4] = ["memory", "skills", "routines", "plans"];
 pub const MAX_BODY: usize = 256 * 1024;
 /// The five contract kinds, plus two Almanac extensions: `rule` (standing instructions that
 /// `almanac sync` writes into each agent's own file) and `handoff` (a note one agent leaves for the next).
-pub const KINDS: [&str; 7] = ["fact", "preference", "project", "person", "decision", "rule", "handoff"];
+pub const KINDS: [&str; 7] = [
+    "fact",
+    "preference",
+    "project",
+    "person",
+    "decision",
+    "rule",
+    "handoff",
+];
 
 #[derive(Debug, Clone)]
 pub struct Store {
@@ -80,13 +88,19 @@ pub struct Document {
 pub fn check_source(s: &str) -> Result<()> {
     static RE: std::sync::OnceLock<regex::Regex> = std::sync::OnceLock::new();
     let re = RE.get_or_init(|| regex::Regex::new(r"^(conv_[0-9A-Za-z]{4,32}|run_[0-9A-Za-z]{4,32}|tc_[0-9A-Za-z]{2,32}|user|cli|mcp:[A-Za-z0-9._-]{1,64}|import:.{1,150})$").unwrap());
-    if re.is_match(s) { Ok(()) } else {
-        Err(Error::Invalid(format!("source {s:?} must be a conv_/run_/tc_ id, user, cli, mcp:<client> or import:<what>")))
+    if re.is_match(s) {
+        Ok(())
+    } else {
+        Err(Error::Invalid(format!(
+            "source {s:?} must be a conv_/run_/tc_ id, user, cli, mcp:<client> or import:<what>"
+        )))
     }
 }
 
 pub fn now_ts() -> String {
-    chrono::Local::now().format("%Y-%m-%dT%H:%M:%S%:z").to_string()
+    chrono::Local::now()
+        .format("%Y-%m-%dT%H:%M:%S%:z")
+        .to_string()
 }
 
 /// Content root: `--root`, else `$ALMANAC_HOME`, else `~/Almanac`.
@@ -106,7 +120,12 @@ impl Store {
             Ok(e) => (e, None),
             Err(e) => (Vec::new(), Some(e.to_string())),
         };
-        Store { root, cache_base: paths::cache_base(env), extra, config_error }
+        Store {
+            root,
+            cache_base: paths::cache_base(env),
+            extra,
+            config_error,
+        }
     }
 
     /// Use a different base cache directory (tests, embedding).
@@ -116,9 +135,15 @@ impl Store {
     }
 
     /// This root's cache directory: index.sqlite (+ WAL/SHM), almanac.lock and a `root` marker file.
-    pub fn cache_dir(&self) -> PathBuf { paths::root_cache_dir(&self.cache_base, &self.root) }
-    pub fn index_file(&self) -> PathBuf { self.cache_dir().join("index.sqlite") }
-    pub fn lock(&self) -> Result<LockGuard> { LockGuard::acquire(&self.cache_dir().join("almanac.lock")) }
+    pub fn cache_dir(&self) -> PathBuf {
+        paths::root_cache_dir(&self.cache_base, &self.root)
+    }
+    pub fn index_file(&self) -> PathBuf {
+        self.cache_dir().join("index.sqlite")
+    }
+    pub fn lock(&self) -> Result<LockGuard> {
+        LockGuard::acquire(&self.cache_dir().join("almanac.lock"))
+    }
 
     fn ensure_cache(&self) -> Result<()> {
         let dir = self.cache_dir();
@@ -142,7 +167,9 @@ impl Store {
         let mut v: Vec<String> = OWNED.iter().map(|s| s.to_string()).collect();
         for e in &self.extra {
             let c = e.corpus();
-            if !v.contains(&c) { v.push(c); }
+            if !v.contains(&c) {
+                v.push(c);
+            }
         }
         v
     }
@@ -158,11 +185,19 @@ impl Store {
             let mut prefix = if n == 1 {
                 c.clone()
             } else {
-                let name = e.path.file_name().map(|s| doc::slug(&s.to_string_lossy())).filter(|s| !s.is_empty()).unwrap_or_else(|| "root".into());
+                let name = e
+                    .path
+                    .file_name()
+                    .map(|s| doc::slug(&s.to_string_lossy()))
+                    .filter(|s| !s.is_empty())
+                    .unwrap_or_else(|| "root".into());
                 format!("{c}/{name}")
             };
             let mut i = 2;
-            while !used.insert(prefix.clone()) { prefix = format!("{prefix}-{i}"); i += 1; }
+            while !used.insert(prefix.clone()) {
+                prefix = format!("{prefix}-{i}");
+                i += 1;
+            }
             out.push((prefix, e.path.clone()));
         }
         out
@@ -193,7 +228,12 @@ impl Store {
         }
         let mut comps: Vec<String> = Vec::new();
         for c in s.split('/') {
-            if c.is_empty() || c == "." || c == ".." || c.starts_with('.') || c.chars().any(|ch| ch.is_control()) {
+            if c.is_empty()
+                || c == "."
+                || c == ".."
+                || c.starts_with('.')
+                || c.chars().any(|ch| ch.is_control())
+            {
                 return Err(Error::InvalidPath(input.to_string()));
             }
             comps.push(c.to_string());
@@ -238,13 +278,18 @@ impl Store {
         let mounts = self.extra_mounts();
         let mut best: Option<&(String, PathBuf)> = None;
         for m in &mounts {
-            if rel == m.0 || rel.starts_with(&format!("{}/", m.0)) {
-                if best.map(|b| m.0.len() > b.0.len()).unwrap_or(true) { best = Some(m); }
+            let inside = rel == m.0 || rel.starts_with(&format!("{}/", m.0));
+            if inside && best.map(|b| m.0.len() > b.0.len()).unwrap_or(true) {
+                best = Some(m);
             }
         }
         if let Some((prefix, dir)) = best {
             let rest = rel[prefix.len()..].trim_start_matches('/');
-            return if rest.is_empty() { dir.clone() } else { dir.join(rest) };
+            return if rest.is_empty() {
+                dir.clone()
+            } else {
+                dir.join(rest)
+            };
         }
         self.root.join(rel)
     }
@@ -327,7 +372,14 @@ impl Store {
     }
 
     pub fn sync_index(&self) -> Result<SyncStats> {
-        let files: Vec<(String, PathBuf)> = self.scan().into_iter().map(|r| { let a = self.abs(&r); (r, a) }).collect();
+        let files: Vec<(String, PathBuf)> = self
+            .scan()
+            .into_iter()
+            .map(|r| {
+                let a = self.abs(&r);
+                (r, a)
+            })
+            .collect();
         self.index()?.sync(&files)
     }
 
@@ -362,10 +414,22 @@ impl Store {
     // ---- reading ---------------------------------------------------------------------------
 
     pub fn read_rel(&self, rel: &str) -> Result<Document> {
-        let bytes = fs::read(self.abs(rel)).map_err(|e| if e.kind() == std::io::ErrorKind::NotFound { Error::NotFound(rel.to_string()) } else { e.into() })?;
+        let bytes = fs::read(self.abs(rel)).map_err(|e| {
+            if e.kind() == std::io::ErrorKind::NotFound {
+                Error::NotFound(rel.to_string())
+            } else {
+                e.into()
+            }
+        })?;
         let text = String::from_utf8_lossy(&bytes).to_string();
         let p = doc::parse(&text);
-        Ok(Document { path: rel.to_string(), front_matter: p.fm, body: p.body, hash: hash_bytes(&bytes), parse_error: p.error })
+        Ok(Document {
+            path: rel.to_string(),
+            front_matter: p.fm,
+            body: p.body,
+            hash: hash_bytes(&bytes),
+            parse_error: p.error,
+        })
     }
 
     /// Read by id (mem_…, or a skill/routine name), or by path relative to the root or to a corpus.
@@ -380,7 +444,9 @@ impl Store {
         }
         for c in corpora {
             if *c == "skills" {
-                let name = key.trim_start_matches("skills/").trim_end_matches("/SKILL.md");
+                let name = key
+                    .trim_start_matches("skills/")
+                    .trim_end_matches("/SKILL.md");
                 if !name.contains('/') && !name.is_empty() && !name.starts_with('.') {
                     let rel = format!("skills/{name}/SKILL.md");
                     if self.abs(&rel).is_file() {
@@ -404,39 +470,68 @@ impl Store {
         for (field, text) in pairs {
             f.extend(redact::scan(field, text));
         }
-        if f.is_empty() { Ok(()) } else { Err(Error::Secret(f)) }
+        if f.is_empty() {
+            Ok(())
+        } else {
+            Err(Error::Secret(f))
+        }
     }
 
     fn validate_req(&self, r: &WriteReq) -> Result<()> {
         if r.title.trim().is_empty() || r.title.len() > 200 || r.title.contains('\n') {
-            return Err(Error::Invalid("title must be 1-200 characters on one line".into()));
+            return Err(Error::Invalid(
+                "title must be 1-200 characters on one line".into(),
+            ));
         }
         if r.body.len() > MAX_BODY {
-            return Err(Error::TooLarge(format!("body is {} bytes, max {MAX_BODY}", r.body.len())));
+            return Err(Error::TooLarge(format!(
+                "body is {} bytes, max {MAX_BODY}",
+                r.body.len()
+            )));
         }
         check_source(&r.source)?;
         if let Some(k) = &r.kind {
             if !KINDS.contains(&k.as_str()) {
-                return Err(Error::Invalid(format!("kind must be one of {}", KINDS.join(", "))));
+                return Err(Error::Invalid(format!(
+                    "kind must be one of {}",
+                    KINDS.join(", ")
+                )));
             }
         }
         if let Some(c) = &r.confidence {
             if !["high", "medium", "low"].contains(&c.as_str()) {
-                return Err(Error::Invalid("confidence must be high, medium or low".into()));
+                return Err(Error::Invalid(
+                    "confidence must be high, medium or low".into(),
+                ));
             }
         }
         for t in &r.tags {
-            let ok = !t.is_empty() && t.len() <= 40 && t.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || "_/-".contains(c));
+            let ok = !t.is_empty()
+                && t.len() <= 40
+                && t.chars()
+                    .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || "_/-".contains(c));
             if !ok {
-                return Err(Error::Invalid(format!("tag {t:?} must be lowercase [a-z0-9_/-], max 40")));
+                return Err(Error::Invalid(format!(
+                    "tag {t:?} must be lowercase [a-z0-9_/-], max 40"
+                )));
             }
         }
-        let mut sec: Vec<(&str, &str)> = vec![("title", &r.title), ("body", &r.body), ("source", &r.source)];
-        for t in &r.tags { sec.push(("tags", t)); }
-        for l in &r.links { sec.push(("links", l)); }
+        let mut sec: Vec<(&str, &str)> = vec![
+            ("title", &r.title),
+            ("body", &r.body),
+            ("source", &r.source),
+        ];
+        for t in &r.tags {
+            sec.push(("tags", t));
+        }
+        for l in &r.links {
+            sec.push(("links", l));
+        }
         if let Some(x) = &r.repo {
             if x.trim().is_empty() || x.len() > 300 || x.chars().any(|c| c.is_control()) {
-                return Err(Error::Invalid("repo must be 1-300 characters on one line".into()));
+                return Err(Error::Invalid(
+                    "repo must be 1-300 characters on one line".into(),
+                ));
             }
             sec.push(("repo", x));
         }
@@ -463,93 +558,193 @@ impl Store {
                 let p = doc::parse(&String::from_utf8_lossy(&bytes));
                 if let Some(fm) = &p.fm {
                     if let Some(n) = fm.get("schema").and_then(|v| v.as_i64()) {
-                        if n > doc::SCHEMA { return Err(Error::FutureSchema(rel, n)); }
+                        if n > doc::SCHEMA {
+                            return Err(Error::FutureSchema(rel, n));
+                        }
                     }
-                    if let Some(v) = fm.get("id").and_then(|v| v.as_str()) { id = v.to_string(); }
-                    if let Some(v) = fm.get("created").and_then(|v| v.as_str()) { created = v.to_string(); }
+                    if let Some(v) = fm.get("id").and_then(|v| v.as_str()) {
+                        id = v.to_string();
+                    }
+                    if let Some(v) = fm.get("created").and_then(|v| v.as_str()) {
+                        created = v.to_string();
+                    }
                 }
                 let cur = hash_bytes(&bytes);
                 if let Some(h) = &r.expected_hash {
-                    if *h != cur { return Err(Error::Conflict(rel)); }
+                    if *h != cur {
+                        return Err(Error::Conflict(rel));
+                    }
                 }
                 expect = Expect::Hash(cur);
                 was_new = false;
             }
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-                if r.expected_hash.is_some() { return Err(Error::NotFound(rel)); }
+                if r.expected_hash.is_some() {
+                    return Err(Error::NotFound(rel));
+                }
             }
             Err(e) => return Err(e.into()),
         }
         // Canonical key order (DESIGN.md): title, kind, tags, agent, repo, source, last_source, created,
         // updated, confidence, links, supersedes, id, schema.
-        let mut fm = format!("title: {}\nkind: {}\n", doc::scalar(r.title.trim()), r.kind.as_deref().unwrap_or("fact"));
-        if !r.tags.is_empty() { fm.push_str(&format!("tags: {}\n", doc::flow_list(&r.tags))); }
-        if let Some(a) = &r.agent { fm.push_str(&format!("agent: {}\n", doc::scalar(a))); }
-        if let Some(x) = &r.repo { fm.push_str(&format!("repo: {}\n", doc::scalar(&crate::repo::normalize(x)))); }
-        fm.push_str(&format!("source: {}\ncreated: {created}\nupdated: {now}\n", doc::scalar(r.source.trim())));
-        if let Some(c) = &r.confidence { fm.push_str(&format!("confidence: {c}\n")); }
-        if !r.links.is_empty() { fm.push_str(&format!("links: {}\n", doc::flow_list(&r.links))); }
+        let mut fm = format!(
+            "title: {}\nkind: {}\n",
+            doc::scalar(r.title.trim()),
+            r.kind.as_deref().unwrap_or("fact")
+        );
+        if !r.tags.is_empty() {
+            fm.push_str(&format!("tags: {}\n", doc::flow_list(&r.tags)));
+        }
+        if let Some(a) = &r.agent {
+            fm.push_str(&format!("agent: {}\n", doc::scalar(a)));
+        }
+        if let Some(x) = &r.repo {
+            fm.push_str(&format!(
+                "repo: {}\n",
+                doc::scalar(&crate::repo::normalize(x))
+            ));
+        }
+        fm.push_str(&format!(
+            "source: {}\ncreated: {created}\nupdated: {now}\n",
+            doc::scalar(r.source.trim())
+        ));
+        if let Some(c) = &r.confidence {
+            fm.push_str(&format!("confidence: {c}\n"));
+        }
+        if !r.links.is_empty() {
+            fm.push_str(&format!("links: {}\n", doc::flow_list(&r.links)));
+        }
         fm.push_str(&format!("id: {id}\nschema: {}\n", doc::SCHEMA));
         let mut body = r.body.trim_end().to_string();
         body.push('\n');
         let content = doc::render(&fm, &body);
         let hash = write_atomic(&abs, content.as_bytes(), &expect)?;
         let _ = self.index_path(&rel);
-        Ok(WriteResult { path: rel, id, hash, created: was_new })
+        Ok(WriteResult {
+            path: rel,
+            id,
+            hash,
+            created: was_new,
+        })
     }
 
     /// Append text to an existing memory file, touching only `updated`/`last_source`/`agent` in the
     /// front matter. Compare-and-swap with retries so a concurrent external edit is never lost.
-    pub fn append_memory(&self, key: &str, text: &str, source: &str, agent: Option<&str>, expected_hash: Option<&str>) -> Result<AppendResult> {
-        if text.trim().is_empty() { return Err(Error::Invalid("text is empty".into())); }
-        if text.len() > MAX_BODY { return Err(Error::TooLarge(format!("text is {} bytes", text.len()))); }
+    pub fn append_memory(
+        &self,
+        key: &str,
+        text: &str,
+        source: &str,
+        agent: Option<&str>,
+        expected_hash: Option<&str>,
+    ) -> Result<AppendResult> {
+        if text.trim().is_empty() {
+            return Err(Error::Invalid("text is empty".into()));
+        }
+        if text.len() > MAX_BODY {
+            return Err(Error::TooLarge(format!("text is {} bytes", text.len())));
+        }
         check_source(source)?;
         self.guard_secrets(&[("text", text), ("source", source)])?;
         let rel = if key.starts_with("mem_") {
             self.sync_index()?;
-            self.index()?.path_for_id(key)?.ok_or_else(|| Error::NotFound(key.to_string()))?
+            self.index()?
+                .path_for_id(key)?
+                .ok_or_else(|| Error::NotFound(key.to_string()))?
         } else {
             self.resolve("memory", key, false)?
         };
-        if !rel.starts_with("memory/") { return Err(Error::InvalidPath(format!("{rel} is not under memory/"))); }
+        if !rel.starts_with("memory/") {
+            return Err(Error::InvalidPath(format!("{rel} is not under memory/")));
+        }
         let abs = self.abs(&rel);
         let _g = self.lock()?;
         for attempt in 0..6 {
-            let bytes = fs::read(&abs).map_err(|e| if e.kind() == std::io::ErrorKind::NotFound { Error::NotFound(rel.clone()) } else { e.into() })?;
+            let bytes = fs::read(&abs).map_err(|e| {
+                if e.kind() == std::io::ErrorKind::NotFound {
+                    Error::NotFound(rel.clone())
+                } else {
+                    e.into()
+                }
+            })?;
             let cur = hash_bytes(&bytes);
             if let Some(h) = expected_hash {
-                if attempt == 0 && h != cur { return Err(Error::Conflict(rel)); }
+                if attempt == 0 && h != cur {
+                    return Err(Error::Conflict(rel));
+                }
             }
             let full = String::from_utf8_lossy(&bytes).to_string();
             let p = doc::parse(&full);
-            if let Some(e) = &p.error { return Err(Error::Invalid(format!("{rel}: {e}; fix it before appending"))); }
-            if let Some(n) = p.fm.as_ref().and_then(|f| f.get("schema")).and_then(|v| v.as_i64()) {
-                if n > doc::SCHEMA { return Err(Error::FutureSchema(rel, n)); }
+            if let Some(e) = &p.error {
+                return Err(Error::Invalid(format!(
+                    "{rel}: {e}; fix it before appending"
+                )));
+            }
+            if let Some(n) =
+                p.fm.as_ref()
+                    .and_then(|f| f.get("schema"))
+                    .and_then(|v| v.as_i64())
+            {
+                if n > doc::SCHEMA {
+                    return Err(Error::FutureSchema(rel, n));
+                }
             }
             let now = now_ts();
             // append keeps the original `source` and records the appender in `last_source`
             // (decided Dec 11). A note without `source` gets one from this append.
-            let mut set: Vec<(&str, String)> = vec![("updated", now.clone()), ("last_source", doc::scalar(source.trim()))];
-            if let Some(a) = agent { set.push(("agent", doc::scalar(a))); }
+            let mut set: Vec<(&str, String)> = vec![
+                ("updated", now.clone()),
+                ("last_source", doc::scalar(source.trim())),
+            ];
+            if let Some(a) = agent {
+                set.push(("agent", doc::scalar(a)));
+            }
             let has_source = p.fm.as_ref().and_then(|f| f.get("source")).is_some();
             let mut body = p.body.trim_end().to_string();
-            if !body.is_empty() { body.push_str("\n\n"); }
+            if !body.is_empty() {
+                body.push_str("\n\n");
+            }
             body.push_str(text.trim_end());
             body.push('\n');
             let (fm_text, added) = match &p.raw_fm {
                 Some(raw) => {
-                    let missing = [("schema", doc::SCHEMA.to_string()), ("id", format!("mem_{}", ulid::Ulid::generate()))];
+                    let missing = [
+                        ("schema", doc::SCHEMA.to_string()),
+                        ("id", format!("mem_{}", ulid::Ulid::generate())),
+                    ];
                     let mut missing = missing.to_vec();
-                    if !has_source { missing.push(("source", doc::scalar(source.trim()))); }
+                    if !has_source {
+                        missing.push(("source", doc::scalar(source.trim())));
+                    }
                     (doc::edit_keys(raw, &set, &missing), false)
                 }
                 None => {
-                    let stem = std::path::Path::new(&rel).file_stem().and_then(|s| s.to_str()).unwrap_or("note").to_string();
+                    let stem = std::path::Path::new(&rel)
+                        .file_stem()
+                        .and_then(|s| s.to_str())
+                        .unwrap_or("note")
+                        .to_string();
                     let title = doc::first_h1(&p.body).unwrap_or(stem);
-                    let created = fs::metadata(&abs).ok().and_then(|m| m.modified().ok()).map(|t| chrono::DateTime::<chrono::Local>::from(t).format("%Y-%m-%dT%H:%M:%S%:z").to_string()).unwrap_or_else(|| now.clone());
-                    let mut fm = format!("title: {}\nkind: fact\nsource: {}\ncreated: {created}\n", doc::scalar(&title), doc::scalar(source.trim()));
+                    let created = fs::metadata(&abs)
+                        .ok()
+                        .and_then(|m| m.modified().ok())
+                        .map(|t| {
+                            chrono::DateTime::<chrono::Local>::from(t)
+                                .format("%Y-%m-%dT%H:%M:%S%:z")
+                                .to_string()
+                        })
+                        .unwrap_or_else(|| now.clone());
+                    let mut fm = format!(
+                        "title: {}\nkind: fact\nsource: {}\ncreated: {created}\n",
+                        doc::scalar(&title),
+                        doc::scalar(source.trim())
+                    );
                     fm = doc::edit_keys(&fm, &set, &[]);
-                    fm.push_str(&format!("id: mem_{}\nschema: {}\n", ulid::Ulid::generate(), doc::SCHEMA));
+                    fm.push_str(&format!(
+                        "id: mem_{}\nschema: {}\n",
+                        ulid::Ulid::generate(),
+                        doc::SCHEMA
+                    ));
                     (fm, true)
                 }
             };
@@ -557,7 +752,11 @@ impl Store {
             match write_atomic(&abs, content.as_bytes(), &Expect::Hash(cur)) {
                 Ok(hash) => {
                     let _ = self.index_path(&rel);
-                    return Ok(AppendResult { path: rel, hash, front_matter_added: added });
+                    return Ok(AppendResult {
+                        path: rel,
+                        hash,
+                        front_matter_added: added,
+                    });
                 }
                 Err(Error::Conflict(_)) if attempt < 5 => continue, // an external editor won the race; redo on top of it
                 Err(e) => return Err(e),
@@ -570,14 +769,23 @@ impl Store {
 
     pub fn list_skills(&self) -> Vec<Value> {
         let mut out = Vec::new();
-        let Ok(rd) = fs::read_dir(self.root.join("skills")) else { return out };
-        let mut dirs: Vec<_> = rd.flatten().filter(|e| e.file_type().map(|t| t.is_dir()).unwrap_or(false)).collect();
+        let Ok(rd) = fs::read_dir(self.root.join("skills")) else {
+            return out;
+        };
+        let mut dirs: Vec<_> = rd
+            .flatten()
+            .filter(|e| e.file_type().map(|t| t.is_dir()).unwrap_or(false))
+            .collect();
         dirs.sort_by_key(|e| e.file_name());
         for d in dirs {
             let name = d.file_name().to_string_lossy().to_string();
-            if name.starts_with('.') { continue; }
+            if name.starts_with('.') {
+                continue;
+            }
             let rel = format!("skills/{name}/SKILL.md");
-            let Ok(doc) = self.read_rel(&rel) else { continue };
+            let Ok(doc) = self.read_rel(&rel) else {
+                continue;
+            };
             let fm = doc.front_matter.clone().unwrap_or(json!({}));
             let mut v = json!({
                 "name": fm.get("name").cloned().unwrap_or(json!(name)),
@@ -585,9 +793,13 @@ impl Store {
                 "path": rel,
             });
             for k in ["tools", "approvals", "policy", "version", "tags"] {
-                if let Some(x) = fm.get(k) { v[k] = x.clone(); }
+                if let Some(x) = fm.get(k) {
+                    v[k] = x.clone();
+                }
             }
-            if let Some(e) = &doc.parse_error { v["parse_error"] = json!(e); }
+            if let Some(e) = &doc.parse_error {
+                v["parse_error"] = json!(e);
+            }
             out.push(v);
         }
         out
@@ -600,8 +812,14 @@ impl Store {
             es.sort_by_key(|e| e.file_name());
             for e in es {
                 let n = e.file_name().to_string_lossy().to_string();
-                if n.starts_with('.') { continue; }
-                let r = if rel.is_empty() { n.clone() } else { format!("{rel}/{n}") };
+                if n.starts_with('.') {
+                    continue;
+                }
+                let r = if rel.is_empty() {
+                    n.clone()
+                } else {
+                    format!("{rel}/{n}")
+                };
                 match e.file_type() {
                     Ok(t) if t.is_dir() && depth < 4 => walk(&e.path(), &r, out, depth + 1),
                     Ok(t) if t.is_file() && r != "SKILL.md" => out.push(r),
@@ -616,35 +834,78 @@ impl Store {
 
     // ---- scaffolding for `almanac add skill|routine` ---------------------------------------
 
-    pub fn add_skill(&self, name: &str, description: &str, body: &str, overwrite: bool) -> Result<String> {
+    pub fn add_skill(
+        &self,
+        name: &str,
+        description: &str,
+        body: &str,
+        overwrite: bool,
+    ) -> Result<String> {
         let n = doc::slug(name);
-        if n.is_empty() || n != name { return Err(Error::Invalid(format!("skill name must be kebab-case, e.g. {:?}", n))); }
+        if n.is_empty() || n != name {
+            return Err(Error::Invalid(format!(
+                "skill name must be kebab-case, e.g. {:?}",
+                n
+            )));
+        }
         self.guard_secrets(&[("description", description), ("body", body)])?;
         let rel = format!("skills/{n}/SKILL.md");
         self.refuse_symlinks(&rel)?;
         // Canonical skill order: name, description, version, tools, approvals, policy, schema.
-        let fm = format!("name: {n}\ndescription: {}\nschema: {}\n", doc::scalar(description), doc::SCHEMA);
+        let fm = format!(
+            "name: {n}\ndescription: {}\nschema: {}\n",
+            doc::scalar(description),
+            doc::SCHEMA
+        );
         let content = doc::render(&fm, &format!("{}\n", body.trim_end()));
         let _g = self.lock()?;
-        let exp = if overwrite && self.abs(&rel).exists() { Expect::Any } else { Expect::Absent };
+        let exp = if overwrite && self.abs(&rel).exists() {
+            Expect::Any
+        } else {
+            Expect::Absent
+        };
         write_atomic(&self.abs(&rel), content.as_bytes(), &exp)?;
         let _ = self.index_path(&rel);
         Ok(rel)
     }
 
-    pub fn add_routine(&self, name: &str, schedule: &str, skill: Option<&str>, body: &str, overwrite: bool) -> Result<String> {
+    pub fn add_routine(
+        &self,
+        name: &str,
+        schedule: &str,
+        skill: Option<&str>,
+        body: &str,
+        overwrite: bool,
+    ) -> Result<String> {
         let n = doc::slug(name);
-        if n.is_empty() || n != name { return Err(Error::Invalid(format!("routine name must be kebab-case, e.g. {:?}", n))); }
+        if n.is_empty() || n != name {
+            return Err(Error::Invalid(format!(
+                "routine name must be kebab-case, e.g. {:?}",
+                n
+            )));
+        }
         self.guard_secrets(&[("body", body)])?;
         let rel = format!("routines/{n}.md");
         self.refuse_symlinks(&rel)?;
         // Canonical routine order: name, schedule, enabled, skill, agent, approval, schema.
-        let mut fm = format!("name: {n}\nschedule: {}\nenabled: true\n", doc::scalar(schedule));
-        if let Some(s) = skill { fm.push_str(&format!("skill: {}\n", doc::scalar(s))); }
-        fm.push_str(&format!("agent: default\napproval: ask\nschema: {}\n", doc::SCHEMA));
+        let mut fm = format!(
+            "name: {n}\nschedule: {}\nenabled: true\n",
+            doc::scalar(schedule)
+        );
+        if let Some(s) = skill {
+            fm.push_str(&format!("skill: {}\n", doc::scalar(s)));
+        }
+        fm.push_str(&format!(
+            "agent: default\napproval: ask\nschema: {}\n",
+            doc::SCHEMA
+        ));
         let content = doc::render(&fm, &format!("{}\n", body.trim_end()));
         let _g = self.lock()?;
-        let exp = if overwrite && self.abs(&rel).exists() { Expect::Any } else { Expect::Absent };
+        let exp = if overwrite && self.abs(&rel).exists() {
+            Expect::Any
+        } else {
+            Expect::Absent
+        };
         write_atomic(&self.abs(&rel), content.as_bytes(), &exp)?;
         let _ = self.index_path(&rel);
         Ok(rel)

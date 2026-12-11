@@ -17,12 +17,18 @@ pub fn parse(path: &Path, opts: &ParseOpts) -> Result<Parsed> {
         });
         let mut out = Parsed::default();
         if files.is_empty() {
-            out.skipped.push(Skip { origin: path.display().to_string(), reason: "no .md files found".into() });
+            out.skipped.push(Skip {
+                origin: path.display().to_string(),
+                reason: "no .md files found".into(),
+            });
         }
         for f in files {
             match note(path, &f) {
                 Some(c) => out.candidates.push(c),
-                None => out.skipped.push(Skip { origin: label(path, &f), reason: "empty".into() }),
+                None => out.skipped.push(Skip {
+                    origin: label(path, &f),
+                    reason: "empty".into(),
+                }),
             }
         }
         Ok(out)
@@ -32,7 +38,9 @@ pub fn parse(path: &Path, opts: &ParseOpts) -> Result<Parsed> {
 }
 
 fn kind_of(fm: &Option<serde_json::Value>) -> String {
-    let k = fm_str(fm, &["kind", "type"]).map(|k| k.to_ascii_lowercase()).unwrap_or_default();
+    let k = fm_str(fm, &["kind", "type"])
+        .map(|k| k.to_ascii_lowercase())
+        .unwrap_or_default();
     match k.as_str() {
         "fact" | "preference" | "project" | "person" | "decision" => k,
         "preferences" => "preference".into(),
@@ -51,14 +59,31 @@ fn note(root: &Path, file: &Path) -> Option<Candidate> {
         return None;
     }
     let lab = label(root, file);
-    let stem = file.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
-    let title = fm_str(&p.fm, &["title", "name"]).or_else(|| doc::first_h1(&body)).unwrap_or_else(|| humanize(&stem));
-    let rel = lab.split_once('/').map(|x| x.1.to_string()).unwrap_or(lab.clone());
+    let stem = file
+        .file_stem()
+        .map(|s| s.to_string_lossy().to_string())
+        .unwrap_or_default();
+    let title = fm_str(&p.fm, &["title", "name"])
+        .or_else(|| doc::first_h1(&body))
+        .unwrap_or_else(|| humanize(&stem));
+    let rel = lab
+        .split_once('/')
+        .map(|x| x.1.to_string())
+        .unwrap_or(lab.clone());
     let key = fm_str(&p.fm, &["permalink"]).unwrap_or(rel);
     let mtime = mtime_ts(file);
-    let created = fm_str(&p.fm, &["created", "created_at", "date"]).and_then(|s| norm_ts(&s)).or_else(|| mtime.clone());
-    let updated = fm_str(&p.fm, &["modified", "updated", "updated_at", "last_modified"]).and_then(|s| norm_ts(&s)).or_else(|| mtime.clone());
-    let confidence = fm_str(&p.fm, &["confidence"]).map(|c| c.to_ascii_lowercase()).filter(|c| ["high", "medium", "low"].contains(&c.as_str()));
+    let created = fm_str(&p.fm, &["created", "created_at", "date"])
+        .and_then(|s| norm_ts(&s))
+        .or_else(|| mtime.clone());
+    let updated = fm_str(
+        &p.fm,
+        &["modified", "updated", "updated_at", "last_modified"],
+    )
+    .and_then(|s| norm_ts(&s))
+    .or_else(|| mtime.clone());
+    let confidence = fm_str(&p.fm, &["confidence"])
+        .map(|c| c.to_ascii_lowercase())
+        .filter(|c| ["high", "medium", "low"].contains(&c.as_str()));
     Some(Candidate {
         id: String::new(),
         adapter: "markdown".into(),
@@ -74,9 +99,16 @@ fn note(root: &Path, file: &Path) -> Option<Candidate> {
         repo: None,
         path: {
             let (root_name, rest) = lab_for_path(root, file);
-            let rest = rest.rsplit_once('.').map(|x| x.0.to_string()).unwrap_or(rest);
+            let rest = rest
+                .rsplit_once('.')
+                .map(|x| x.0.to_string())
+                .unwrap_or(rest);
             let _ = root_name;
-            rest.split('/').map(doc::slug).filter(|x| !x.is_empty()).collect::<Vec<_>>().join("/")
+            rest.split('/')
+                .map(doc::slug)
+                .filter(|x| !x.is_empty())
+                .collect::<Vec<_>>()
+                .join("/")
         },
     })
 }
@@ -117,13 +149,20 @@ fn is_bullet(l: &str) -> Option<&str> {
 fn single(path: &Path, split: &str) -> Result<Parsed> {
     let text = read_text(path)?;
     let p = doc::parse(&text);
-    let name = path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+    let name = path
+        .file_name()
+        .map(|n| n.to_string_lossy().to_string())
+        .unwrap_or_default();
     let mtime = mtime_ts(path);
     let body = p.body.clone();
     let mode = match split {
         "auto" => detect(&body),
         "file" | "bullets" | "headings" | "paragraphs" => split,
-        other => return Err(Error::Invalid(format!("--split must be auto, file, bullets, headings or paragraphs (got {other:?})"))),
+        other => {
+            return Err(Error::Invalid(format!(
+                "--split must be auto, file, bullets, headings or paragraphs (got {other:?})"
+            )))
+        }
     };
     let mut out = Parsed::default();
     let mut push = |n: usize, title: String, text: String, tags: Vec<String>| {
@@ -150,13 +189,26 @@ fn single(path: &Path, split: &str) -> Result<Parsed> {
             }
         }
         "headings" => {
-            for (i, s) in sections(&body, &humanize(name.trim_end_matches(".md"))).into_iter().enumerate() {
+            for (i, s) in sections(&body, &humanize(name.trim_end_matches(".md")))
+                .into_iter()
+                .enumerate()
+            {
                 push(i + 1, s.heading.clone(), s.text, vec![]);
             }
         }
         "paragraphs" => {
-            for (i, para) in body.split("\n\n").map(str::trim).filter(|x| x.len() > 3).enumerate() {
-                push(i + 1, one_line(para.trim_start_matches('#').trim(), 80), para.to_string(), vec![]);
+            for (i, para) in body
+                .split("\n\n")
+                .map(str::trim)
+                .filter(|x| x.len() > 3)
+                .enumerate()
+            {
+                push(
+                    i + 1,
+                    one_line(para.trim_start_matches('#').trim(), 80),
+                    para.to_string(),
+                    vec![],
+                );
             }
         }
         _ => {
@@ -201,7 +253,11 @@ fn single(path: &Path, split: &str) -> Result<Parsed> {
 
 /// bullets when most of the text is a list, headings when there are 2+ H2s, else the whole file.
 fn detect(body: &str) -> &'static str {
-    let lines: Vec<&str> = body.lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with('#')).collect();
+    let lines: Vec<&str> = body
+        .lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty() && !l.starts_with('#'))
+        .collect();
     let bullets = body.lines().filter(|l| is_bullet(l).is_some()).count();
     if bullets >= 2 && bullets * 10 >= lines.len() * 6 {
         return "bullets";
@@ -216,5 +272,9 @@ fn detect(body: &str) -> &'static str {
             h2 += 1;
         }
     }
-    if h2 >= 2 { "headings" } else { "file" }
+    if h2 >= 2 {
+        "headings"
+    } else {
+        "file"
+    }
 }

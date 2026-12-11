@@ -112,14 +112,21 @@ pub const ADAPTERS: &[AdapterInfo] = &[
 
 pub fn canonical_name(name: &str) -> Option<&'static str> {
     let n = name.trim().to_ascii_lowercase();
-    ADAPTERS.iter().find(|a| a.name == n || a.aliases.contains(&n.as_str())).map(|a| a.name)
+    ADAPTERS
+        .iter()
+        .find(|a| a.name == n || a.aliases.contains(&n.as_str()))
+        .map(|a| a.name)
 }
 
 pub fn parse(adapter: &str, path: &Path, opts: &ParseOpts) -> Result<Parsed> {
     let name = canonical_name(adapter).ok_or_else(|| {
         Error::Invalid(format!(
             "unknown adapter {adapter:?}; choose one of: {}",
-            ADAPTERS.iter().map(|a| a.name).collect::<Vec<_>>().join(", ")
+            ADAPTERS
+                .iter()
+                .map(|a| a.name)
+                .collect::<Vec<_>>()
+                .join(", ")
         ))
     })?;
     if !path.exists() {
@@ -144,7 +151,10 @@ fn finish(p: &mut Parsed, adapter: &str, stamp: Option<&Stamp>) {
         c.body = c.body.trim().to_string();
         c.title = one_line(&c.title, 200);
         if c.body.is_empty() {
-            p.skipped.push(Skip { origin: c.origin.clone(), reason: "empty".into() });
+            p.skipped.push(Skip {
+                origin: c.origin.clone(),
+                reason: "empty".into(),
+            });
             continue;
         }
         if !KINDS.contains(&c.kind.as_str()) {
@@ -155,8 +165,16 @@ fn finish(p: &mut Parsed, adapter: &str, stamp: Option<&Stamp>) {
         c.id = candidate_id(adapter, &c.import_key, &c.title, &c.body);
         // Adapters may suggest a path (folder structure of the source); else the title decides.
         let hint = std::mem::take(&mut c.path);
-        let slug = if hint.trim_matches('/').is_empty() { doc::slug(&c.title) } else { hint.trim_matches('/').to_string() };
-        let slug = if slug.is_empty() { "note".to_string() } else { slug };
+        let slug = if hint.trim_matches('/').is_empty() {
+            doc::slug(&c.title)
+        } else {
+            hint.trim_matches('/').to_string()
+        };
+        let slug = if slug.is_empty() {
+            "note".to_string()
+        } else {
+            slug
+        };
         c.path = format!("imports/{adapter}/{slug}.md");
         if let Some(st) = stamp {
             c.kind = st.kind.clone();
@@ -175,7 +193,8 @@ fn finish(p: &mut Parsed, adapter: &str, stamp: Option<&Stamp>) {
 }
 
 pub fn candidate_id(adapter: &str, key: &str, title: &str, body: &str) -> String {
-    let h = crate::atomic::hash_bytes(format!("{adapter}\u{0}{key}\u{0}{title}\u{0}{body}").as_bytes());
+    let h =
+        crate::atomic::hash_bytes(format!("{adapter}\u{0}{key}\u{0}{title}\u{0}{body}").as_bytes());
     format!("c-{}", &h[..8])
 }
 
@@ -202,7 +221,12 @@ pub fn one_line(s: &str, max: usize) -> String {
 /// Make a tag fit `^[a-z0-9][a-z0-9_/-]{0,39}$`; None if nothing usable remains.
 pub fn tag(s: &str) -> Option<String> {
     let mut out = String::new();
-    for c in s.trim().trim_start_matches('#').chars().flat_map(|c| c.to_lowercase()) {
+    for c in s
+        .trim()
+        .trim_start_matches('#')
+        .chars()
+        .flat_map(|c| c.to_lowercase())
+    {
         if c.is_ascii_alphanumeric() || c == '_' || c == '/' {
             out.push(c);
         } else if (c == '-' || c.is_whitespace() || c == '.') && !out.ends_with('-') {
@@ -211,7 +235,11 @@ pub fn tag(s: &str) -> Option<String> {
     }
     let out: String = out.trim_matches(['-', '/', '_']).chars().take(40).collect();
     let out = out.trim_end_matches(['-', '/']).to_string();
-    if out.is_empty() { None } else { Some(out) }
+    if out.is_empty() {
+        None
+    } else {
+        Some(out)
+    }
 }
 
 pub fn clean_tags(tags: Vec<String>) -> Vec<String> {
@@ -238,13 +266,22 @@ pub fn norm_ts(s: &str) -> Option<String> {
     if let Ok(d) = DateTime::parse_from_rfc3339(s) {
         return Some(d.to_rfc3339_opts(SecondsFormat::Secs, true));
     }
-    for f in ["%Y-%m-%dT%H:%M:%S%.f", "%Y-%m-%d %H:%M:%S%.f", "%Y-%m-%dT%H:%M", "%Y-%m-%d %H:%M"] {
+    for f in [
+        "%Y-%m-%dT%H:%M:%S%.f",
+        "%Y-%m-%d %H:%M:%S%.f",
+        "%Y-%m-%dT%H:%M",
+        "%Y-%m-%d %H:%M",
+    ] {
         if let Ok(n) = NaiveDateTime::parse_from_str(s, f) {
             return Some(n.and_utc().to_rfc3339_opts(SecondsFormat::Secs, true));
         }
     }
     if let Ok(d) = NaiveDate::parse_from_str(s, "%Y-%m-%d") {
-        return Some(d.and_hms_opt(0, 0, 0)?.and_utc().to_rfc3339_opts(SecondsFormat::Secs, true));
+        return Some(
+            d.and_hms_opt(0, 0, 0)?
+                .and_utc()
+                .to_rfc3339_opts(SecondsFormat::Secs, true),
+        );
     }
     // "2026-01-15T10:30:00+0000" style offsets
     if let Ok(d) = DateTime::parse_from_str(s, "%Y-%m-%dT%H:%M:%S%.f%z") {
@@ -276,7 +313,9 @@ pub fn fm_str(fm: &Option<serde_json::Value>, keys: &[&str]) -> Option<String> {
     let fm = fm.as_ref()?;
     for k in keys {
         match fm.get(*k) {
-            Some(serde_json::Value::String(s)) if !s.trim().is_empty() => return Some(s.trim().to_string()),
+            Some(serde_json::Value::String(s)) if !s.trim().is_empty() => {
+                return Some(s.trim().to_string())
+            }
             Some(serde_json::Value::Number(n)) => return Some(n.to_string()),
             _ => {}
         }
@@ -289,10 +328,17 @@ pub fn fm_list(fm: &Option<serde_json::Value>, keys: &[&str]) -> Vec<String> {
     for k in keys {
         match fm.get(*k) {
             Some(serde_json::Value::Array(a)) => {
-                return a.iter().filter_map(|x| x.as_str().map(|s| s.to_string())).collect();
+                return a
+                    .iter()
+                    .filter_map(|x| x.as_str().map(|s| s.to_string()))
+                    .collect();
             }
             Some(serde_json::Value::String(s)) => {
-                return s.split(|c: char| c == ',' || c.is_whitespace()).filter(|x| !x.is_empty()).map(|x| x.to_string()).collect();
+                return s
+                    .split(|c: char| c == ',' || c.is_whitespace())
+                    .filter(|x| !x.is_empty())
+                    .map(|x| x.to_string())
+                    .collect();
             }
             _ => {}
         }
@@ -305,13 +351,32 @@ pub fn read_text(p: &Path) -> Result<String> {
     Ok(String::from_utf8_lossy(&b).to_string())
 }
 
-const SKIP_DIRS: [&str; 10] = [".git", "node_modules", "target", "dist", "build", "vendor", ".venv", "venv", "__pycache__", ".trash"];
+const SKIP_DIRS: [&str; 10] = [
+    ".git",
+    "node_modules",
+    "target",
+    "dist",
+    "build",
+    "vendor",
+    ".venv",
+    "venv",
+    "__pycache__",
+    ".trash",
+];
 
 /// Walk `dir` collecting files whose name satisfies `want`, skipping dot-dirs listed in
 /// SKIP_DIRS (and Obsidian's `.obsidian`). Sorted, depth-limited, never follows symlinks.
 pub fn walk(dir: &Path, max_depth: usize, want: &dyn Fn(&Path, &str) -> bool) -> Vec<PathBuf> {
-    fn go(dir: &Path, depth: usize, max: usize, want: &dyn Fn(&Path, &str) -> bool, out: &mut Vec<PathBuf>) {
-        let Ok(rd) = std::fs::read_dir(dir) else { return };
+    fn go(
+        dir: &Path,
+        depth: usize,
+        max: usize,
+        want: &dyn Fn(&Path, &str) -> bool,
+        out: &mut Vec<PathBuf>,
+    ) {
+        let Ok(rd) = std::fs::read_dir(dir) else {
+            return;
+        };
         let mut es: Vec<_> = rd.flatten().collect();
         es.sort_by_key(|e| e.file_name());
         for e in es {
@@ -337,12 +402,27 @@ pub fn walk(dir: &Path, max_depth: usize, want: &dyn Fn(&Path, &str) -> bool) ->
 
 /// `<root dir name>/<relative path>` label used in titles and import keys.
 pub fn label(root: &Path, file: &Path) -> String {
-    let base = if root.is_file() { root.parent().unwrap_or(root) } else { root };
+    let base = if root.is_file() {
+        root.parent().unwrap_or(root)
+    } else {
+        root
+    };
     let base = base.canonicalize().unwrap_or_else(|_| base.to_path_buf());
     let f = file.canonicalize().unwrap_or_else(|_| file.to_path_buf());
-    let rel = f.strip_prefix(&base).unwrap_or(&f).to_string_lossy().replace('\\', "/");
-    let name = base.file_name().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
-    if name.is_empty() { rel } else { format!("{name}/{rel}") }
+    let rel = f
+        .strip_prefix(&base)
+        .unwrap_or(&f)
+        .to_string_lossy()
+        .replace('\\', "/");
+    let name = base
+        .file_name()
+        .map(|s| s.to_string_lossy().to_string())
+        .unwrap_or_default();
+    if name.is_empty() {
+        rel
+    } else {
+        format!("{name}/{rel}")
+    }
 }
 
 // ---- section splitting for instruction files -----------------------------------------------
@@ -362,14 +442,20 @@ pub fn sections(body: &str, fallback: &str) -> Vec<Section> {
     let mut cur_head: Option<String> = None;
     let mut cur = String::new();
     let mut fenced = false;
-    let flush = |head: Option<String>, text: &mut String, out: &mut Vec<Section>, h1: &Option<String>| {
-        let t = text.trim();
-        if !t.is_empty() {
-            let heading = head.or_else(|| h1.clone()).unwrap_or_else(|| fallback.to_string());
-            out.push(Section { heading, text: t.to_string() });
-        }
-        text.clear();
-    };
+    let flush =
+        |head: Option<String>, text: &mut String, out: &mut Vec<Section>, h1: &Option<String>| {
+            let t = text.trim();
+            if !t.is_empty() {
+                let heading = head
+                    .or_else(|| h1.clone())
+                    .unwrap_or_else(|| fallback.to_string());
+                out.push(Section {
+                    heading,
+                    text: t.to_string(),
+                });
+            }
+            text.clear();
+        };
     for line in body.lines() {
         let tl = line.trim_start();
         if tl.starts_with("```") || tl.starts_with("~~~") {
@@ -403,7 +489,11 @@ pub fn path_hint(label: &str, heading: &str) -> String {
     let rest = rest.rsplit_once('.').map(|x| x.0).unwrap_or(rest);
     let file = doc::slug(&format!("{rest}-{heading}"));
     let root = doc::slug(root);
-    if root.is_empty() { file } else { format!("{root}/{file}") }
+    if root.is_empty() {
+        file
+    } else {
+        format!("{root}/{file}")
+    }
 }
 
 /// Build candidates from an instruction-style Markdown file (CLAUDE.md, AGENTS.md, ...).
@@ -419,15 +509,24 @@ pub fn instruction_candidates(
     let parsed = doc::parse(&text);
     let lab = label(root, file);
     let ts = mtime_ts(file);
-    let fallback = file.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_else(|| "notes".into());
+    let fallback = file
+        .file_stem()
+        .map(|s| s.to_string_lossy().to_string())
+        .unwrap_or_else(|| "notes".into());
     let mut out = Parsed::default();
     if let Some(e) = &parsed.error {
-        out.skipped.push(Skip { origin: lab.clone(), reason: format!("front matter not readable ({e}); treated the whole file as text") });
+        out.skipped.push(Skip {
+            origin: lab.clone(),
+            reason: format!("front matter not readable ({e}); treated the whole file as text"),
+        });
     }
     // On a bad front matter block `parsed.body` is the full text, so the file is still imported.
     let secs = sections(&parsed.body, &fallback);
     if secs.is_empty() {
-        out.skipped.push(Skip { origin: lab, reason: "empty".into() });
+        out.skipped.push(Skip {
+            origin: lab,
+            reason: "empty".into(),
+        });
         return Ok(out);
     }
     for s in secs {
@@ -461,7 +560,9 @@ pub fn merge(into: &mut Parsed, from: Parsed) {
 
 /// True when `file` lives under `<home>/<sub>` (e.g. `.claude`, `.codex`).
 pub fn under_home(file: &Path, sub: &str) -> bool {
-    let Some(h) = dirs::home_dir() else { return false };
+    let Some(h) = dirs::home_dir() else {
+        return false;
+    };
     let f = file.canonicalize().unwrap_or_else(|_| file.to_path_buf());
     let base = h.join(sub);
     let base = base.canonicalize().unwrap_or(base);
@@ -471,8 +572,17 @@ pub fn under_home(file: &Path, sub: &str) -> bool {
 /// Humanize a file stem: `react-patterns` -> `react patterns`.
 pub fn humanize(stem: &str) -> String {
     // dates, ids and already-styled names ("2026-12-10", "Project Notes") are kept as written
-    if stem.chars().any(|c| c.is_uppercase() || c.is_whitespace()) || stem.chars().next().map(|c| c.is_ascii_digit()).unwrap_or(true) {
+    if stem.chars().any(|c| c.is_uppercase() || c.is_whitespace())
+        || stem
+            .chars()
+            .next()
+            .map(|c| c.is_ascii_digit())
+            .unwrap_or(true)
+    {
         return stem.trim().to_string();
     }
-    stem.replace(['-', '_'], " ").split_whitespace().collect::<Vec<_>>().join(" ")
+    stem.replace(['-', '_'], " ")
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
 }

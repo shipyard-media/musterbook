@@ -46,10 +46,24 @@ pub fn is_tmp_name(name: &str) -> bool {
 
 fn tmp_path(target: &Path) -> PathBuf {
     let n = COUNTER.fetch_add(1, Ordering::Relaxed);
-    let t = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0);
-    let name = target.file_name().map(|s| s.to_string_lossy().to_string()).unwrap_or_else(|| "file".into());
-    let dir = target.parent().map(|p| p.to_path_buf()).unwrap_or_else(|| PathBuf::from("."));
-    dir.join(format!(".{name}{TMP_MARK}{}-{}-{}.tmp", std::process::id(), t, n))
+    let t = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    let name = target
+        .file_name()
+        .map(|s| s.to_string_lossy().to_string())
+        .unwrap_or_else(|| "file".into());
+    let dir = target
+        .parent()
+        .map(|p| p.to_path_buf())
+        .unwrap_or_else(|| PathBuf::from("."));
+    dir.join(format!(
+        ".{name}{TMP_MARK}{}-{}-{}.tmp",
+        std::process::id(),
+        t,
+        n
+    ))
 }
 
 fn fsync_dir(dir: &Path) {
@@ -65,13 +79,20 @@ pub fn write_atomic(target: &Path, data: &[u8], expect: &Expect) -> Result<Strin
     }
     let tmp = tmp_path(target);
     let res = (|| -> Result<()> {
-        let mut f = OpenOptions::new().write(true).create_new(true).mode(0o644).open(&tmp)?;
+        let mut f = OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .mode(0o644)
+            .open(&tmp)?;
         f.write_all(data)?;
         f.sync_all()?;
         drop(f);
         // keep the mode of a file we replace (e.g. a user chmod)
         if let Ok(m) = fs::metadata(target) {
-            let _ = fs::set_permissions(&tmp, fs::Permissions::from_mode(m.permissions().mode() & 0o7777));
+            let _ = fs::set_permissions(
+                &tmp,
+                fs::Permissions::from_mode(m.permissions().mode() & 0o7777),
+            );
         }
         match expect {
             Expect::Absent => match fs::hard_link(&tmp, target) {
@@ -108,10 +129,17 @@ impl LockGuard {
         if let Some(p) = path.parent() {
             fs::create_dir_all(p)?;
         }
-        let f = OpenOptions::new().read(true).write(true).create(true).truncate(false).mode(0o600).open(path)?;
+        let f = OpenOptions::new()
+            .read(true)
+            .write(true)
+            .create(true)
+            .truncate(false)
+            .mode(0o600)
+            .open(path)?;
         loop {
             // SAFETY: valid fd owned by `f`.
-            let rc = unsafe { libc::flock(std::os::unix::io::AsRawFd::as_raw_fd(&f), libc::LOCK_EX) };
+            let rc =
+                unsafe { libc::flock(std::os::unix::io::AsRawFd::as_raw_fd(&f), libc::LOCK_EX) };
             if rc == 0 {
                 return Ok(LockGuard(f));
             }
@@ -126,6 +154,11 @@ impl LockGuard {
 impl Drop for LockGuard {
     fn drop(&mut self) {
         // SAFETY: valid fd; closing also releases the lock.
-        unsafe { libc::flock(std::os::unix::io::AsRawFd::as_raw_fd(&self.0), libc::LOCK_UN) };
+        unsafe {
+            libc::flock(
+                std::os::unix::io::AsRawFd::as_raw_fd(&self.0),
+                libc::LOCK_UN,
+            )
+        };
     }
 }

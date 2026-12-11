@@ -55,12 +55,16 @@ pub struct SyncArgs {
 fn opts_of(a: &SyncArgs) -> Result<Opts> {
     let mut paths = Vec::new();
     for p in &a.path {
-        let (t, f) = p.split_once('=').ok_or_else(|| Error::Invalid(format!("--path wants TARGET=FILE, got {p:?}")))?;
+        let (t, f) = p
+            .split_once('=')
+            .ok_or_else(|| Error::Invalid(format!("--path wants TARGET=FILE, got {p:?}")))?;
         if super::targets::find(t).is_none() {
             return Err(Error::Invalid(format!("--path: unknown target {t:?}")));
         }
         if f.is_empty() || f.starts_with('/') || f.split('/').any(|c| c == "..") {
-            return Err(Error::Invalid(format!("--path: {f:?} must be a relative path inside the repository")));
+            return Err(Error::Invalid(format!(
+                "--path: {f:?} must be a relative path inside the repository"
+            )));
         }
         paths.push((t.to_string(), f.to_string()));
     }
@@ -82,7 +86,11 @@ fn opts_of(a: &SyncArgs) -> Result<Opts> {
 
 fn short(p: &std::path::Path, ctx: &Ctx) -> String {
     if let Ok(r) = p.strip_prefix(&ctx.cwd) {
-        return if r.as_os_str().is_empty() { ".".into() } else { r.display().to_string() };
+        return if r.as_os_str().is_empty() {
+            ".".into()
+        } else {
+            r.display().to_string()
+        };
     }
     if let Ok(r) = p.strip_prefix(&ctx.home) {
         return format!("~/{}", r.display());
@@ -94,7 +102,11 @@ fn header(p: &Planned) -> String {
     format!(
         "repo   {}{}\nrules  {} global, {} for this repo\n",
         p.repo_id,
-        if p.repo_root.is_none() { "  (not a git repository)" } else { "" },
+        if p.repo_root.is_none() {
+            "  (not a git repository)"
+        } else {
+            ""
+        },
         p.global_rules,
         p.repo_rules
     )
@@ -106,8 +118,20 @@ fn print_status(p: &Planned, ctx: &Ctx) {
         println!("no agent files detected here; use --all or --target <name> (see `almanac sync --help`)");
         return;
     }
-    let w = p.jobs.iter().map(|j| j.targets.join("+").len()).max().unwrap_or(6).max(6);
-    let pw = p.jobs.iter().map(|j| short(&j.path, ctx).len()).max().unwrap_or(4).max(4);
+    let w = p
+        .jobs
+        .iter()
+        .map(|j| j.targets.join("+").len())
+        .max()
+        .unwrap_or(6)
+        .max(6);
+    let pw = p
+        .jobs
+        .iter()
+        .map(|j| short(&j.path, ctx).len())
+        .max()
+        .unwrap_or(4)
+        .max(4);
     println!("{:w$}  {:6}  {:pw$}  STATE", "TARGET", "SCOPE", "FILE");
     for j in &p.jobs {
         let mut st = j.state.label().to_string();
@@ -117,7 +141,12 @@ fn print_status(p: &Planned, ctx: &Ctx) {
         if !j.detected && j.state == State::Missing {
             st.push_str(" (tool not detected here)");
         }
-        println!("{:w$}  {:6}  {:pw$}  {st}", j.targets.join("+"), j.scope, short(&j.path, ctx));
+        println!(
+            "{:w$}  {:6}  {:pw$}  {st}",
+            j.targets.join("+"),
+            j.scope,
+            short(&j.path, ctx)
+        );
     }
     for n in &p.notes {
         println!("note: {n}");
@@ -133,7 +162,16 @@ fn print_report(r: &Report, p: &Planned, ctx: &Ctx) {
         println!("dry run: nothing is written");
     }
     for o in &r.outcomes {
-        println!("{:11} {}  [{}]{}", o.action, short(&o.path, ctx), o.targets.join("+"), o.detail.as_ref().map(|d| format!("  {d}")).unwrap_or_default());
+        println!(
+            "{:11} {}  [{}]{}",
+            o.action,
+            short(&o.path, ctx),
+            o.targets.join("+"),
+            o.detail
+                .as_ref()
+                .map(|d| format!("  {d}"))
+                .unwrap_or_default()
+        );
         if let Some(d) = &o.diff {
             if r.dry_run || o.action == "skipped" {
                 for l in d.lines() {
@@ -161,21 +199,43 @@ pub fn run_with(store: &Store, ctx: &Ctx, a: SyncArgs) -> Result<i32> {
     let p = plan(store, ctx, &o)?;
     if a.status {
         if a.json {
-            println!("{}", serde_json::to_string_pretty(&json!({"repo": p.repo_id, "global_rules": p.global_rules, "repo_rules": p.repo_rules, "targets": p.jobs, "notes": p.notes}))?);
+            println!(
+                "{}",
+                serde_json::to_string_pretty(
+                    &json!({"repo": p.repo_id, "global_rules": p.global_rules, "repo_rules": p.repo_rules, "targets": p.jobs, "notes": p.notes})
+                )?
+            );
         } else {
             print_status(&p, ctx);
         }
-        return Ok(if p.jobs.iter().any(|j| matches!(j.state, State::Drifted | State::Broken)) { 1 } else { 0 });
+        return Ok(
+            if p.jobs
+                .iter()
+                .any(|j| matches!(j.state, State::Drifted | State::Broken))
+            {
+                1
+            } else {
+                0
+            },
+        );
     }
     if a.import_drift {
         let staged = import_drift(store, &p)?;
         if a.json {
-            println!("{}", serde_json::to_string_pretty(&json!({"staged": staged}))?);
+            println!(
+                "{}",
+                serde_json::to_string_pretty(&json!({"staged": staged}))?
+            );
         } else if staged.is_empty() {
             println!("no drifted blocks; nothing to import");
         } else {
             for s in &staged {
-                println!("staged {} ({} section(s) from {})", s.plan, s.items, short(&s.path, ctx));
+                println!(
+                    "staged {} ({} section(s) from {})",
+                    s.plan,
+                    s.items,
+                    short(&s.path, ctx)
+                );
             }
             println!("review:  almanac import show");
             println!("apply:   almanac import apply            (new sections become new rules)");
@@ -186,7 +246,10 @@ pub fn run_with(store: &Store, ctx: &Ctx, a: SyncArgs) -> Result<i32> {
     }
     let r = apply(&p, &o)?;
     if a.json {
-        println!("{}", serde_json::to_string_pretty(&json!({"report": r, "notes": p.notes}))?);
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&json!({"report": r, "notes": p.notes}))?
+        );
     } else {
         print_report(&r, &p, ctx);
         if r.drifted > 0 {
@@ -198,5 +261,8 @@ pub fn run_with(store: &Store, ctx: &Ctx, a: SyncArgs) -> Result<i32> {
 
 /// For the README and `--help`: one line per known tool.
 pub fn target_lines() -> Vec<String> {
-    TARGETS.iter().map(|t| format!("{:12} {}", t.name, t.summary)).collect()
+    TARGETS
+        .iter()
+        .map(|t| format!("{:12} {}", t.name, t.summary))
+        .collect()
 }

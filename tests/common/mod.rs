@@ -11,7 +11,13 @@ pub fn store() -> (TempDir, Store) {
 }
 
 pub fn mem(s: &Store, title: &str, body: &str) -> almanac::store::WriteResult {
-    s.write_memory(&WriteReq { title: title.into(), body: body.into(), source: "cli".into(), ..Default::default() }).unwrap()
+    s.write_memory(&WriteReq {
+        title: title.into(),
+        body: body.into(),
+        source: "cli".into(),
+        ..Default::default()
+    })
+    .unwrap()
 }
 
 /// Copy a fixture folder into `to`.
@@ -19,15 +25,24 @@ pub fn copy_tree(from: &std::path::Path, to: &std::path::Path) {
     std::fs::create_dir_all(to).unwrap();
     for e in std::fs::read_dir(from).unwrap().flatten() {
         let p = e.path();
-        if p.is_dir() { copy_tree(&p, &to.join(e.file_name())); }
-        else { std::fs::copy(&p, to.join(e.file_name())).unwrap(); }
+        if p.is_dir() {
+            copy_tree(&p, &to.join(e.file_name()));
+        } else {
+            std::fs::copy(&p, to.join(e.file_name())).unwrap();
+        }
     }
 }
 
 /// Register `plans` as a read-only extra root through `<root>/.almanac.toml` and reopen the store
 /// with its cache in the same temp dir.
 pub fn with_extra_plans(d: &TempDir, root: &std::path::Path, plans: &std::path::Path) -> Store {
-    std::fs::write(root.join(".almanac.toml"), format!("[[extra_roots]]\npath = {:?}\nkind = \"plan\"\nreadonly = true\n", plans.to_str().unwrap())).unwrap();
+    std::fs::write(
+        root.join(".almanac.toml"),
+        format!(
+            "[[extra_roots]]\npath = {:?}\nkind = \"plan\"\nreadonly = true\n",
+            plans.to_str().unwrap()
+        ),
+    )
+    .unwrap();
     Store::open(root).with_cache_base(d.path().join("cache"))
 }
-

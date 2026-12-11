@@ -20,7 +20,11 @@ pub fn ops<'a>(a: &[&'a str], b: &[&'a str]) -> Option<Vec<Op<'a>>> {
     let mut t = vec![0u32; (n + 1) * w];
     for i in (0..n).rev() {
         for j in (0..m).rev() {
-            t[i * w + j] = if a[i] == b[j] { t[(i + 1) * w + j + 1] + 1 } else { t[(i + 1) * w + j].max(t[i * w + j + 1]) };
+            t[i * w + j] = if a[i] == b[j] {
+                t[(i + 1) * w + j + 1] + 1
+            } else {
+                t[(i + 1) * w + j].max(t[i * w + j + 1])
+            };
         }
     }
     let (mut i, mut j) = (0, 0);
@@ -81,7 +85,13 @@ pub fn word_diff(old: &str, new: &str) -> Option<String> {
 }
 
 /// Unified-style diff with `ctx` lines of context. Returns None when the texts are identical.
-pub fn unified(old_label: &str, new_label: &str, old: &str, new: &str, ctx: usize) -> Option<String> {
+pub fn unified(
+    old_label: &str,
+    new_label: &str,
+    old: &str,
+    new: &str,
+    ctx: usize,
+) -> Option<String> {
     let a: Vec<&str> = old.lines().collect();
     let b: Vec<&str> = new.lines().collect();
     if a == b {
@@ -89,11 +99,20 @@ pub fn unified(old_label: &str, new_label: &str, old: &str, new: &str, ctx: usiz
     }
     let mut out = format!("--- {old_label}\n+++ {new_label}\n");
     let Some(o) = ops(&a, &b) else {
-        out.push_str(&format!("(too large to diff line by line: {} lines vs {} lines)\n", a.len(), b.len()));
+        out.push_str(&format!(
+            "(too large to diff line by line: {} lines vs {} lines)\n",
+            a.len(),
+            b.len()
+        ));
         return Some(out);
     };
     // hunks: ranges of ops around changes
-    let changed: Vec<usize> = o.iter().enumerate().filter(|(_, x)| !matches!(x, Op::Same(_))).map(|(i, _)| i).collect();
+    let changed: Vec<usize> = o
+        .iter()
+        .enumerate()
+        .filter(|(_, x)| !matches!(x, Op::Same(_)))
+        .map(|(i, _)| i)
+        .collect();
     let mut ranges: Vec<(usize, usize)> = Vec::new();
     for &c in &changed {
         let lo = c.saturating_sub(ctx);
@@ -107,19 +126,31 @@ pub fn unified(old_label: &str, new_label: &str, old: &str, new: &str, ctx: usiz
         let (mut ai, mut bi) = (1usize, 1usize);
         for x in &o[..lo] {
             match x {
-                Op::Same(_) => { ai += 1; bi += 1 }
+                Op::Same(_) => {
+                    ai += 1;
+                    bi += 1
+                }
                 Op::Del(_) => ai += 1,
                 Op::Add(_) => bi += 1,
             }
         }
-        let alen = o[lo..hi].iter().filter(|x| !matches!(x, Op::Add(_))).count();
-        let blen = o[lo..hi].iter().filter(|x| !matches!(x, Op::Del(_))).count();
+        let alen = o[lo..hi]
+            .iter()
+            .filter(|x| !matches!(x, Op::Add(_)))
+            .count();
+        let blen = o[lo..hi]
+            .iter()
+            .filter(|x| !matches!(x, Op::Del(_)))
+            .count();
         out.push_str(&format!("@@ -{ai},{alen} +{bi},{blen} @@\n"));
         let slice = &o[lo..hi];
         let mut k = 0;
         while k < slice.len() {
             match &slice[k] {
-                Op::Same(l) => { out.push_str(&format!("  {l}\n")); k += 1 }
+                Op::Same(l) => {
+                    out.push_str(&format!("  {l}\n"));
+                    k += 1
+                }
                 _ => {
                     let mut dels = vec![];
                     let mut adds = vec![];
@@ -131,8 +162,12 @@ pub fn unified(old_label: &str, new_label: &str, old: &str, new: &str, ctx: usiz
                         }
                         k += 1;
                     }
-                    for l in &dels { out.push_str(&format!("- {l}\n")); }
-                    for l in &adds { out.push_str(&format!("+ {l}\n")); }
+                    for l in &dels {
+                        out.push_str(&format!("- {l}\n"));
+                    }
+                    for l in &adds {
+                        out.push_str(&format!("+ {l}\n"));
+                    }
                     if dels.len() == 1 && adds.len() == 1 {
                         if let Some(w) = word_diff(dels[0], adds[0]) {
                             if w.contains("[-") || w.contains("{+") {
@@ -158,16 +193,28 @@ mod tests {
 
     #[test]
     fn single_line_change_has_word_diff() {
-        let d = unified("store", "import", "Use pnpm for all installs.\n", "Use npm for all installs.\n", 2).unwrap();
+        let d = unified(
+            "store",
+            "import",
+            "Use pnpm for all installs.\n",
+            "Use npm for all installs.\n",
+            2,
+        )
+        .unwrap();
         assert!(d.contains("- Use pnpm for all installs."), "{d}");
         assert!(d.contains("+ Use npm for all installs."), "{d}");
-        assert!(d.contains("~ Use [-pnpm-] {+npm+} for all installs."), "{d}");
+        assert!(
+            d.contains("~ Use [-pnpm-] {+npm+} for all installs."),
+            "{d}"
+        );
     }
 
     #[test]
     fn context_and_hunks() {
         let a: String = (1..=20).map(|i| format!("line {i}\n")).collect();
-        let b = a.replace("line 3\n", "line three\n").replace("line 18\n", "line eighteen\n");
+        let b = a
+            .replace("line 3\n", "line three\n")
+            .replace("line 18\n", "line eighteen\n");
         let d = unified("a", "b", &a, &b, 1).unwrap();
         assert_eq!(d.matches("@@").count(), 4, "two hunks: {d}");
         assert!(!d.contains("line 10"), "{d}");
