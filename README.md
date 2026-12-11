@@ -32,13 +32,17 @@ Almanac works on its own, with nothing else installed. It also pairs well with S
 
 ## Quick start
 
+From source (Rust 1.91 or newer):
+
 ```sh
-git clone <repository-url> almanac && cd almanac
+git clone https://github.com/toddw/almanac && cd almanac
 cargo build --release
 install -m 755 target/release/almanac /usr/local/bin/   # or add target/release to PATH
 ```
 
-Almanac is written in Rust (edition 2021, `rust-version = "1.80"`) and builds SQLite with FTS5 in, so there is nothing else to install.
+Or, once releases are published, download the archive for your platform (macOS Apple silicon or Intel, Linux x86_64 or arm64) from the [releases page](https://github.com/toddw/almanac/releases) and put `almanac` on your `PATH`. A Homebrew formula is drafted in [packaging/homebrew/almanac.rb](packaging/homebrew/almanac.rb) but not published yet.
+
+Almanac is written in Rust (edition 2021, Rust 1.91 or newer) and builds SQLite with FTS5 in, so there is nothing else to install.
 
 ```sh
 almanac init                   # create ~/Almanac/{memory,skills,routines} and an empty index
@@ -343,15 +347,19 @@ Details, and the sources checked for each tool, are in [docs/sync.md](docs/sync.
 
 ## Roadmap
 
-- Test file watching on macOS (FSEvents and APFS); so far it has only run on Linux.
-- Hashmark Quick Look front matter table and Spotlight importer for `.md` files.
+- Hashmark Quick Look front matter table for `.md` files.
+- A native macOS browser with search.
 - A name check for "Almanac" before publishing (it is a working name).
 
 ## Development
 
 ```sh
-cargo test        # schemas and fixtures, atomic and concurrent writes, index rebuild, paths, extra roots, watcher, MCP over stdio, import, skill install
+cargo test                                        # schemas and fixtures, atomic and concurrent writes, index rebuild, paths, extra roots, watcher, MCP over stdio, import, skill install, sync
+cargo fmt --all --check
+cargo clippy --all-targets -- -D warnings
 ```
+
+CI runs the same checks on macOS and Linux. Release binaries are built by `.github/workflows/release.yml` when a `v*` tag is pushed. See [CONTRIBUTING.md](CONTRIBUTING.md) and [CHANGELOG.md](CHANGELOG.md).
 
 Design notes and contract details are in [DESIGN.md](DESIGN.md).
 
