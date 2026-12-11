@@ -1,0 +1,88 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:almanac:schema:1:memory-frontmatter",
+  "title": "memory/**/*.md front matter",
+  "description": "Fields and the kind enum are from the contract page; agent, repo, links, supersedes, and the kinds rule and handoff are PROPOSED. Unknown keys are allowed and preserved.",
+  "type": "object",
+  "required": [
+    "schema",
+    "id",
+    "kind",
+    "title",
+    "created",
+    "updated",
+    "source"
+  ],
+  "properties": {
+    "schema": {
+      "$ref": "urn:skipper:schema:1:common#/$defs/schemaVersion"
+    },
+    "id": {
+      "$ref": "urn:skipper:schema:1:common#/$defs/memId",
+      "description": "Stable identity; survives rename. Almanac generates mem_ + 26-char ULID."
+    },
+    "kind": {
+      "enum": [
+        "fact",
+        "preference",
+        "project",
+        "person",
+        "decision",
+        "rule",
+        "handoff"
+      ],
+      "description": "The first five are the contract kinds. rule and handoff are PROPOSED Almanac extensions: rule = a standing instruction that `almanac sync` copies into each agent's own file; handoff = a note one agent leaves for the next. A reader that only knows the contract kinds should treat them as fact. For a contract-only store, use kind: preference with the tag rule instead."
+    },
+    "title": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+    },
+    "created": {
+      "$ref": "urn:skipper:schema:1:common#/$defs/timestamp"
+    },
+    "updated": {
+      "$ref": "urn:skipper:schema:1:common#/$defs/timestamp",
+      "description": "Time of the last Almanac (agent, MCP or CLI) write. Human edits in Hashmark do not change it; use the file mtime for those."
+    },
+    "source": {
+      "$ref": "urn:almanac:schema:1:almanac-common#/$defs/source"
+    },
+    "agent": {
+      "type": "string",
+      "maxLength": 100,
+      "description": "PROPOSED. MCP client or agent that made the last write."
+    },
+    "repo": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 300,
+      "description": "PROPOSED, optional, flat. Scopes the note to one repository: its normalised git remote (host/owner/name, lowercase, no scheme or .git), or an absolute path when there is no remote. Absent means global. Readers that do not know the key ignore it."
+    },
+    "confidence": {
+      "enum": [
+        "high",
+        "medium",
+        "low"
+      ]
+    },
+    "tags": {
+      "$ref": "urn:almanac:schema:1:almanac-common#/$defs/tags"
+    },
+    "links": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^(mem_[0-9A-Za-z]{4,32}|[a-z0-9._/-]+\\.md)$"
+      },
+      "description": "PROPOSED. Memory ids, or paths relative to memory/, that this note relates to."
+    },
+    "supersedes": {
+      "$ref": "urn:skipper:schema:1:common#/$defs/memId"
+    },
+    "last_source": {
+      "$ref": "urn:almanac:schema:1:almanac-common#/$defs/source",
+      "description": "Optional, flat. Who made the latest append (same allowed values as source). source stays the original provenance and is not changed by append."
+    }
+  }
+}

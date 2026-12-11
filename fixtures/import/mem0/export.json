@@ -1,0 +1,68 @@
+{
+  "count": 7,
+  "next": null,
+  "previous": null,
+  "results": [
+    {
+      "id": "7f1c2a9e-0b1d-4c55-9a1e-111111111111",
+      "memory": "Prefers dark mode in every editor and terminal",
+      "metadata": {
+        "type": "preference"
+      },
+      "categories": [
+        "preferences"
+      ],
+      "created_at": "2026-01-15T10:30:00Z",
+      "updated_at": "2026-02-01T08:00:00Z"
+    },
+    {
+      "id": "7f1c2a9e-0b1d-4c55-9a1e-222222222222",
+      "memory": "Moved to Portland from Seattle in 2024",
+      "metadata": {},
+      "categories": [
+        "location",
+        "personal_details"
+      ],
+      "created_at": "2026-01-16T09:00:00Z",
+      "updated_at": "2026-01-16T09:00:00Z"
+    },
+    {
+      "id": "7f1c2a9e-0b1d-4c55-9a1e-333333333333",
+      "memory": "Prefers tabs over spaces in every editor",
+      "metadata": {},
+      "categories": [
+        "preferences"
+      ],
+      "created_at": "2026-02-02T12:00:00Z",
+      "updated_at": "2026-02-02T12:00:00Z"
+    },
+    {
+      "id": "7f1c2a9e-0b1d-4c55-9a1e-777777777777",
+      "memory": "Alex's manager is Sam, who runs the platform team",
+      "metadata": {},
+      "categories": [
+        "people"
+      ],
+      "created_at": "2026-02-03T12:00:00Z",
+      "updated_at": "2026-02-03T12:00:00Z"
+    },
+    {
+      "id": "7f1c2a9e-0b1d-4c55-9a1e-444444444444",
+      "memory": "Old gym membership at Planet Fitness",
+      "expiration_date": "2025-01-01T00:00:00Z",
+      "created_at": "2024-12-01T00:00:00Z",
+      "updated_at": "2024-12-01T00:00:00Z"
+    },
+    {
+      "id": "7f1c2a9e-0b1d-4c55-9a1e-555555555555",
+      "memory": "Stored the staging token: api_key = Zk93mQpX71vLs0TnB4yWc8Rd",
+      "created_at": "2026-03-01T00:00:00Z",
+      "updated_at": "2026-03-01T00:00:00Z"
+    },
+    {
+      "id": "7f1c2a9e-0b1d-4c55-9a1e-666666666666",
+      "user_id": "alex",
+      "created_at": "2026-03-02T00:00:00Z"
+    }
+  ]
+}

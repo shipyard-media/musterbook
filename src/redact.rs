@@ -1,0 +1,109 @@
+//! Secret guard. Refuses writes whose content looks like a key, token or private key.
+//! Findings never include the matched text, only the kind, field and line.
+use regex::Regex;
+use serde::Serialize;
+use std::sync::OnceLock;
+
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+pub struct SecretFinding {
+    pub kind: &'static str,
+    pub field: String,
+    pub line: usize,
+}
+
+struct Rule {
+    kind: &'static str,
+    re: Regex,
+}
+
+fn rules() -> &'static Vec<Rule> {
+    static R: OnceLock<Vec<Rule>> = OnceLock::new();
+    R.get_or_init(|| {
+        let defs: &[(&str, &str)] = &[
+            ("private-key-block", r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY( BLOCK)?-----"),
+            ("aws-access-key-id", r"\b(AKIA|ASIA)[0-9A-Z]{16}\b"),
+            ("anthropic-key", r"\bsk-ant-[A-Za-z0-9_-]{16,}"),
+            ("openai-style-key", r"\bsk-(proj-|live-|svcacct-)?[A-Za-z0-9_-]{24,}"),
+            ("github-token", r"\b(gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,})"),
+            ("slack-token", r"\bxox[abprs]-[A-Za-z0-9-]{10,}"),
+            ("google-api-key", r"\bAIza[0-9A-Za-z_-]{35}"),
+            ("stripe-key", r"\b[rs]k_(live|test)_[0-9A-Za-z]{16,}"),
+            ("xai-key", r"\bxai-[A-Za-z0-9]{32,}"),
+            ("jwt", r"\beyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}"),
+            ("bearer-token", r"(?i)\bbearer\s+[A-Za-z0-9._~+/=-]{24,}"),
+            ("url-credentials", r"(?i)\b[a-z][a-z0-9+.-]*://[^\s/:@]+:[^\s/@]{4,}@"),
+        ];
+        defs.iter()
+            .map(|(kind, p)| Rule { kind, re: Regex::new(p).expect("valid secret regex") })
+            .collect()
+    })
+}
+
+fn op_ref_re() -> &'static Regex {
+    static R: OnceLock<Regex> = OnceLock::new();
+    R.get_or_init(|| Regex::new(r#"op://[^\s)\]`'"]+"#).expect("valid op ref regex"))
+}
+
+fn assignment_re() -> &'static Regex {
+    static R: OnceLock<Regex> = OnceLock::new();
+    R.get_or_init(|| {
+        Regex::new(
+            r#"(?i)\b(api[_-]?key|secret(?:[_-]?key)?|token|passw(?:or)?d|passwd|private[_-]?key|client[_-]?secret|auth[_-]?token|access[_-]?key)\b["']?\s*[:=]\s*["']?([A-Za-z0-9/+_.=~!@#$%^&*-]{10,})"#,
+        )
+        .expect("valid assignment regex")
+    })
+}
+
+fn entropy(s: &str) -> f64 {
+    let mut counts = std::collections::HashMap::new();
+    for c in s.chars() {
+        *counts.entry(c).or_insert(0usize) += 1;
+    }
+    let n = s.chars().count() as f64;
+    counts.values().map(|&c| { let p = c as f64 / n; -p * p.log2() }).sum()
+}
+
+fn looks_placeholder(v: &str) -> bool {
+    let l = v.to_ascii_lowercase();
+    l.contains("placeholder")
+        || l.contains("example")
+        || l.contains("your_")
+        || l.contains("your-")
+        || l.contains("xxxx")
+        || l.contains("changeme")
+        || l.contains("redacted")
+        || l.starts_with('<')
+        || l.starts_with("${")
+        || l.starts_with("$(")
+        || l.chars().all(|c| c == '*' || c == '.' || c == 'x')
+}
+
+/// Scan `text` (labelled `field`, e.g. "body" or "title") and return findings.
+pub fn scan(field: &str, text: &str) -> Vec<SecretFinding> {
+    let mut out = Vec::new();
+    for (i, line) in text.lines().enumerate() {
+        let ln = i + 1;
+        // 1Password references (op://vault/item/field) name a secret without containing it: allowed.
+        let stripped = op_ref_re().replace_all(line, " ");
+        let line: &str = &stripped;
+        if line.contains("exeat-placeholder-") && !line.contains("PRIVATE KEY") {
+            // exeat placeholders are the sanctioned stand-in for a real key.
+            continue;
+        }
+        for r in rules() {
+            if r.re.is_match(line) {
+                out.push(SecretFinding { kind: r.kind, field: field.to_string(), line: ln });
+            }
+        }
+        for cap in assignment_re().captures_iter(line) {
+            let v = &cap[2];
+            let has_digit = v.chars().any(|c| c.is_ascii_digit());
+            let has_alpha = v.chars().any(|c| c.is_ascii_alphabetic());
+            if has_digit && has_alpha && !looks_placeholder(v) && entropy(v) >= 3.0 {
+                out.push(SecretFinding { kind: "credential-assignment", field: field.to_string(), line: ln });
+            }
+        }
+    }
+    out.dedup();
+    out
+}

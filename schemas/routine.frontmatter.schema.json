@@ -1,0 +1,58 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:almanac:schema:1:routine-frontmatter",
+  "title": "routines/<name>.md front matter",
+  "description": "Fields schedule, agent, skill, approval are from the contract page; enabled, description are PROPOSED. Read by Watch later; Almanac validates and indexes only.",
+  "type": "object",
+  "required": [
+    "schema",
+    "name",
+    "schedule"
+  ],
+  "properties": {
+    "schema": {
+      "$ref": "urn:skipper:schema:1:common#/$defs/schemaVersion"
+    },
+    "name": {
+      "$ref": "urn:almanac:schema:1:almanac-common#/$defs/kebabName",
+      "description": "Must equal the file name without .md."
+    },
+    "schedule": {
+      "type": "string",
+      "pattern": "^(\\S+\\s+){4}\\S+$",
+      "description": "5-field cron, local time."
+    },
+    "agent": {
+      "type": "string",
+      "minLength": 1
+    },
+    "skill": {
+      "$ref": "urn:almanac:schema:1:almanac-common#/$defs/kebabName",
+      "description": "Skill name. doctor flags a missing skill as an orphan."
+    },
+    "approval": {
+      "enum": [
+        "ask",
+        "auto"
+      ],
+      "description": "auto is only meaningful for read-only tools; enforced by Watch and exeat, not Almanac."
+    },
+    "enabled": {
+      "type": "boolean"
+    },
+    "description": {
+      "type": "string",
+      "maxLength": 1024
+    },
+    "updated": {
+      "$ref": "urn:skipper:schema:1:common#/$defs/timestamp"
+    },
+    "source": {
+      "$ref": "urn:almanac:schema:1:almanac-common#/$defs/source"
+    },
+    "last_source": {
+      "$ref": "urn:almanac:schema:1:almanac-common#/$defs/source",
+      "description": "Optional, flat. Who made the latest append (same allowed values as source). source stays the original provenance and is not changed by append."
+    }
+  }
+}

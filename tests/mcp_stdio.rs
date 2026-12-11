@@ -1,0 +1,195 @@
+mod common;
+use common::*;
+use serde_json::{json, Value};
+use std::io::{BufRead, BufReader, Write};
+use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
+
+struct Client { child: Child, stdin: ChildStdin, out: BufReader<ChildStdout>, next: u64 }
+
+impl Client {
+    fn spawn(root: &std::path::Path, extra: &[&str]) -> Client {
+        // Use exactly the args from the Claude Desktop example snippet (plus --root and flags for the test).
+        let cfg: Value = serde_json::from_str(&std::fs::read_to_string("examples/claude_desktop_config.json").unwrap()).unwrap();
+        let args: Vec<String> = cfg["mcpServers"]["almanac"]["args"].as_array().unwrap().iter().map(|a| a.as_str().unwrap().to_string()).collect();
+        let mut child = Command::new(env!("CARGO_BIN_EXE_almanac"))
+            .arg("--root").arg(root).args(&args).arg("--no-watch").args(extra)
+            .env("ALMANAC_CACHE", root.parent().unwrap().join("cache"))
+            .stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::inherit()).spawn().unwrap();
+        let stdin = child.stdin.take().unwrap();
+        let out = BufReader::new(child.stdout.take().unwrap());
+        Client { child, stdin, out, next: 1 }
+    }
+    fn raw(&mut self, line: &str) -> Option<Value> {
+        writeln!(self.stdin, "{line}").unwrap();
+        self.stdin.flush().unwrap();
+        let mut s = String::new();
+        self.out.read_line(&mut s).unwrap();
+        if s.is_empty() { None } else { Some(serde_json::from_str(&s).unwrap_or_else(|e| panic!("non-JSON on stdout: {s:?}: {e}"))) }
+    }
+    fn rpc(&mut self, method: &str, params: Value) -> Value {
+        let id = self.next; self.next += 1;
+        let r = self.raw(&json!({"jsonrpc":"2.0","id":id,"method":method,"params":params}).to_string()).unwrap();
+        assert_eq!(r["id"], id);
+        r
+    }
+    fn notify(&mut self, method: &str) {
+        writeln!(self.stdin, "{}", json!({"jsonrpc":"2.0","method":method})).unwrap();
+    }
+    fn tool(&mut self, name: &str, args: Value) -> (bool, Value) {
+        let r = self.rpc("tools/call", json!({"name": name, "arguments": args}));
+        let res = &r["result"];
+        let text = res["content"][0]["text"].as_str().unwrap();
+        let v: Value = serde_json::from_str(text).unwrap();
+        if res["isError"] == false { assert_eq!(res["structuredContent"], v, "structuredContent mirrors text"); }
+        (res["isError"] == true, v)
+    }
+    fn init(&mut self, version: &str) -> Value {
+        let r = self.rpc("initialize", json!({"protocolVersion": version, "capabilities": {}, "clientInfo": {"name": "claude-desktop", "version": "1"}}));
+        self.notify("notifications/initialized");
+        r
+    }
+}
+impl Drop for Client { fn drop(&mut self) { let _ = self.child.kill(); } }
+
+#[test]
+fn full_session_over_stdio() {
+    let (_d, s) = store();
+    let mut c = Client::spawn(&s.root, &[]);
+
+    let init = c.init("2025-06-18");
+    assert_eq!(init["result"]["protocolVersion"], "2025-06-18");
+    assert_eq!(init["result"]["serverInfo"]["name"], "almanac");
+    assert!(init["result"]["capabilities"]["tools"].is_object());
+
+    assert!(c.rpc("ping", json!({}))["result"].is_object());
+
+    let list = c.rpc("tools/list", json!({}));
+    let names: Vec<&str> = list["result"]["tools"].as_array().unwrap().iter().map(|t| t["name"].as_str().unwrap()).collect();
+    assert_eq!(names, ["memory.search", "memory.read", "memory.write", "memory.append", "skills.list", "skills.read", "memory.import_preview"]);
+    for t in list["result"]["tools"].as_array().unwrap() {
+        assert_eq!(t["inputSchema"]["type"], "object");
+        assert!(t["description"].as_str().unwrap().len() > 20);
+    }
+
+    // write -> search -> read -> append -> read
+    let (err, w) = c.tool("memory.write", json!({"title":"Prefers short answers","body":"Lead with the answer. Keep it plain.","kind":"preference","tags":["style"],"source":"run_8fa2"}));
+    assert!(!err, "{w}");
+    let (path, id, hash) = (w["path"].as_str().unwrap().to_string(), w["id"].as_str().unwrap().to_string(), w["hash"].as_str().unwrap().to_string());
+    assert_eq!(path, "memory/prefers-short-answers.md");
+    assert!(id.starts_with("mem_"));
+    assert_eq!(hash.len(), 64);
+
+    let (err, r) = c.tool("memory.search", json!({"query":"plain answer"}));
+    assert!(!err);
+    assert_eq!(r["count"], 1);
+    assert_eq!(r["results"][0]["path"], path);
+    assert_eq!(r["results"][0]["id"], id);
+
+    let (_, rd) = c.tool("memory.read", json!({"id": id}));
+    assert_eq!(rd["front_matter"]["source"], "run_8fa2");
+    assert_eq!(rd["front_matter"]["agent"], "claude-desktop");
+    assert_eq!(rd["hash"], hash);
+
+    // a second write to the same path is refused, never silently overwritten
+    let (err, e) = c.tool("memory.write", json!({"title":"Prefers short answers","body":"x"}));
+    assert!(err);
+    assert_eq!(e["error"], "exists");
+
+    // source defaults to mcp:<client>
+    let (_, a) = c.tool("memory.append", json!({"path": path, "text": "- also: no emoji", "expected_hash": hash}));
+    assert_eq!(a["front_matter_added"], false);
+    let (_, rd2) = c.tool("memory.read", json!({"path": "prefers-short-answers.md"}));
+    // append keeps the original source and records the appender in last_source (default mcp:<client>)
+    assert_eq!(rd2["front_matter"]["source"], "run_8fa2");
+    assert_eq!(rd2["front_matter"]["last_source"], "mcp:claude-desktop");
+    assert!(rd2["body"].as_str().unwrap().ends_with("- also: no emoji\n"));
+    // stale hash -> conflict
+    let (err, e) = c.tool("memory.append", json!({"path": path, "text": "x", "expected_hash": hash}));
+    assert!(err);
+    assert_eq!(e["error"], "conflict");
+
+    // secret refusal, with findings but never the value
+    let key = format!("{}{}", "gh", "p_abcdefghijklmnopqrstuvwxyz0123456789");
+    let (err, e) = c.tool("memory.write", json!({"title":"creds","body": format!("token {key}")}));
+    assert!(err);
+    assert_eq!(e["error"], "secret_refused");
+    assert!(!e.to_string().contains("abcdefghijkl"));
+    assert!(!s.root.join("memory/creds.md").exists());
+
+    // skills
+    s.add_skill("morning-brief", "Summarize plans that changed overnight", "Read plans/ and list what needs approval.", false).unwrap();
+    std::fs::create_dir_all(s.root.join("skills/morning-brief/scripts")).unwrap();
+    std::fs::write(s.root.join("skills/morning-brief/scripts/run.sh"), "echo hi").unwrap();
+    let (_, l) = c.tool("skills.list", json!({}));
+    assert_eq!(l["count"], 1);
+    assert_eq!(l["skills"][0]["name"], "morning-brief");
+    assert_eq!(l["skills"][0]["path"], "skills/morning-brief/SKILL.md");
+    let (_, sk) = c.tool("skills.read", json!({"name": "morning-brief"}));
+    assert!(sk["body"].as_str().unwrap().contains("needs approval"));
+    assert_eq!(sk["resources"], json!(["scripts/run.sh"]));
+    let (err, e) = c.tool("skills.read", json!({"name": "nope"}));
+    assert!(err && e["error"] == "not_found");
+    let (err, _) = c.tool("skills.read", json!({"name": "../../etc/passwd"}));
+    assert!(err);
+
+    // search sees skills only when asked
+    assert_eq!(c.tool("memory.search", json!({"query":"overnight"})).1["count"], 0);
+    assert_eq!(c.tool("memory.search", json!({"query":"overnight","scope":"skills"})).1["count"], 1);
+
+    // protocol errors
+    assert_eq!(c.rpc("nope/nothing", json!({}))["error"]["code"], -32601);
+    assert_eq!(c.rpc("tools/call", json!({"name":"memory.delete","arguments":{}}))["error"]["code"], -32602);
+    assert_eq!(c.raw("{not json").unwrap()["error"]["code"], -32700);
+    // still alive after garbage
+    assert!(c.rpc("ping", json!({}))["result"].is_object());
+}
+
+#[test]
+fn older_protocol_versions_and_underscore_names() {
+    let (_d, s) = store();
+    let mut c = Client::spawn(&s.root, &["--underscore-names"]);
+    let init = c.init("2025-03-26");
+    assert_eq!(init["result"]["protocolVersion"], "2025-03-26");
+    let list = c.rpc("tools/list", json!({}));
+    assert_eq!(list["result"]["tools"][0]["name"], "memory_search");
+    let r = c.rpc("tools/call", json!({"name":"memory_write","arguments":{"title":"T","body":"hello underscore"}}));
+    assert_eq!(r["result"]["isError"], false);
+    assert!(r["result"].get("structuredContent").is_none(), "structuredContent only for 2025-06-18");
+    // dotted names still accepted
+    let r = c.rpc("tools/call", json!({"name":"memory.search","arguments":{"query":"underscore"}}));
+    assert_eq!(r["result"]["isError"], false);
+    // unknown version -> server offers its latest
+    let mut c2 = Client::spawn(&s.root, &[]);
+    assert_eq!(c2.init("2099-01-01")["result"]["protocolVersion"], "2025-06-18");
+}
+
+#[test]
+fn example_configs_are_well_formed() {
+    let j: Value = serde_json::from_str(&std::fs::read_to_string("examples/claude_desktop_config.json").unwrap()).unwrap();
+    assert_eq!(j["mcpServers"]["almanac"]["args"], json!(["mcp"]));
+    let t = std::fs::read_to_string("examples/codex_config.toml").unwrap();
+    assert!(t.contains("[mcp_servers.almanac]") && t.contains(r#"args = ["mcp"]"#));
+    let y = std::fs::read_to_string("examples/skipper_config.yaml").unwrap();
+    let v: Value = serde_yaml_ng::from_str(&y).unwrap();
+    assert_eq!(v["tools"]["mcp_servers"]["almanac"]["args"], json!(["mcp"]));
+}
+
+#[test]
+fn watcher_in_server_keeps_index_fresh_for_external_edits() {
+    // Without --no-watch the server also runs the file watcher.
+    let (_d, s) = store();
+    let mut child = Command::new(env!("CARGO_BIN_EXE_almanac")).arg("--root").arg(&s.root).arg("mcp")
+        .env("ALMANAC_CACHE", s.root.parent().unwrap().join("cache"))
+        .stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().unwrap();
+    std::thread::sleep(std::time::Duration::from_millis(500));
+    std::fs::write(s.root.join("memory/ext.md"), "# Ext\n\nedited in hashmark").unwrap();
+    let t = std::time::Instant::now();
+    loop {
+        let n = s.index().unwrap().search("hashmark", &almanac::index::SearchOpts::default()).unwrap().len();
+        if n == 1 { break; }
+        assert!(t.elapsed() < std::time::Duration::from_secs(3));
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    assert!(t.elapsed() < std::time::Duration::from_secs(1), "{:?}", t.elapsed());
+    let _ = child.kill();
+}

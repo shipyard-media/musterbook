@@ -1,0 +1,2 @@
+- [User role](user_role.md) - senior engineer, Go and Rust
+- [Testing feedback](feedback_testing.md) - integration tests hit a real database

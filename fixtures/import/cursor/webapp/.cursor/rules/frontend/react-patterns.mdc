@@ -1,0 +1,10 @@
+---
+description: React component conventions
+globs: **/*.tsx
+alwaysApply: false
+---
+# React patterns
+
+- Use named exports, not default exports
+- Keep components under 200 lines
+- Prefer composition over prop drilling

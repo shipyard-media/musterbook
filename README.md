@@ -1,0 +1,360 @@
+<h1 align="center">Almanac</h1>
+
+<p align="center"><strong>One folder of memory, skills and routines for all your AI agents, as plain Markdown you own.</strong></p>
+
+<p align="center">
+  <a href="#quick-start">Quick start</a> ·
+  <a href="#use-it-from-your-agent">Use it from your agent</a> ·
+  <a href="#folder-layout">Layout</a> ·
+  <a href="#front-matter">Front matter</a> ·
+  <a href="#cli-reference">CLI</a> ·
+  <a href="#mcp-tools">MCP</a> ·
+  <a href="#how-safety-works">Safety</a> ·
+  <a href="#configuration">Configuration</a> ·
+  <a href="#import-from-other-tools">Import</a> ·
+  <a href="#agent-skill">Agent skill</a>
+</p>
+
+<p align="center">
+  <img src="docs/images/search.png" alt="almanac search &quot;release notes&quot; --scope all returns ranked hits from memory, skills and routines" width="100%">
+</p>
+
+Almanac keeps what your agents remember, the skills they follow and the routines they run as ordinary Markdown files with flat front matter, by default in `~/Almanac`. A SQLite FTS5 index makes it fast to search, and a stdio [MCP](https://modelcontextprotocol.io) server lets Claude Code, Claude Desktop, Codex or any other MCP client search and read it, and write memory notes. Open the folder in any editor, read or fix anything by hand, and delete the index whenever you like: the next command rebuilds it from the files.
+
+Almanac works on its own, with nothing else installed. It also pairs well with Skipper, exeat and Hashmark.
+
+## Why
+
+- **Files you own.** Every memory, skill and routine is a Markdown file with flat front matter. No database lock-in, no export step, and Git, Finder and any editor work on it as they do on any folder.
+- **Any agent.** One MCP server over stdio, so every client you use sees the same memory and the same skills. Each note records where it came from (`source`) and which agent last wrote it (`agent`).
+- **The index is disposable.** `index.sqlite` lives in your cache folder, never next to your notes. Delete it, and Almanac rebuilds it from the Markdown with identical results.
+- **Safe writes.** Writes are atomic and never overwrite by default. An edit that would clobber a change made since the file was read fails with a conflict instead. Content that looks like a key or token is refused.
+
+## Quick start
+
+```sh
+git clone <repository-url> almanac && cd almanac
+cargo build --release
+install -m 755 target/release/almanac /usr/local/bin/   # or add target/release to PATH
+```
+
+Almanac is written in Rust (edition 2021, `rust-version = "1.80"`) and builds SQLite with FTS5 in, so there is nothing else to install.
+
+```sh
+almanac init                   # create ~/Almanac/{memory,skills,routines} and an empty index
+almanac add memory "Prefers short answers" --body "Lead with the answer." --kind preference
+almanac add skill release-notes --description "Draft release notes from merged pull requests."
+almanac add routine release-notes-friday --schedule "0 16 * * 5" --skill release-notes
+almanac search "short answers" # full-text search over memory/
+almanac show prefers-short-answers.md
+almanac doctor                 # check schemas, duplicates, orphans and secrets
+```
+
+<p align="center">
+  <img src="docs/images/init-paths.png" alt="almanac init creates ~/Almanac and almanac paths shows the root and cache folder" width="70%">
+</p>
+
+`search` looks in `memory/` by default. Use `--scope all` to search skills and routines too, as in the screenshot at the top. `show` prints the file as it is on disk and writes the path and content hash to stderr; pass that hash as `expected_hash` when an agent writes back.
+
+<p align="center">
+  <img src="docs/images/show.png" alt="almanac show prints a memory note with its flat front matter, body and content hash" width="100%">
+</p>
+
+## Use it from your agent
+
+Each client starts `almanac mcp` itself over stdio, so there is no daemon to keep running. Almanac uses `~/Almanac` unless you set `ALMANAC_HOME` or pass `--root`.
+
+**Claude Code** ([examples/claude_code.sh](examples/claude_code.sh))
+
+```sh
+claude mcp add --scope user almanac -- almanac mcp
+```
+
+**Codex** ([examples/codex_config.toml](examples/codex_config.toml)), in `~/.codex/config.toml`:
+
+```toml
+[mcp_servers.almanac]
+command = "/opt/homebrew/bin/almanac"
+args = ["mcp"]
+```
+
+**Claude Desktop** ([examples/claude_desktop_config.json](examples/claude_desktop_config.json)), in `claude_desktop_config.json`:
+
+```json
+{
+  "mcpServers": {
+    "almanac": {
+      "command": "/opt/homebrew/bin/almanac",
+      "args": ["mcp"]
+    }
+  }
+}
+```
+
+Use the full path to the binary, because desktop apps do not always inherit your shell `PATH` (`which almanac` shows it). Clients that reject dots in tool names can start the server with `almanac mcp --underscore-names`, which advertises `memory_search` instead of `memory.search`; both spellings are always accepted. A Skipper config excerpt is in [examples/skipper_config.yaml](examples/skipper_config.yaml).
+
+<p align="center">
+  <img src="docs/images/mcp-session.png" alt="An MCP session over stdio: initialize, then tools/call memory.search with ranked results" width="100%">
+</p>
+
+The session above is a real `initialize` and `tools/call memory.search` exchange, pretty-printed by a small script. The response's `structuredContent` repeats `content[0].text`, so it is folded to one line.
+
+## Folder layout
+
+```
+~/Almanac/                          content root: Markdown, visible in Finder
+  memory/                           notes at any depth
+    preferences.md
+    projects/almanac.md
+  skills/
+    release-notes/
+      SKILL.md                      + optional scripts/ and resources/
+  routines/
+    release-notes-friday.md
+  .almanac.toml                     optional: extra read-only folders to index
+
+~/Library/Caches/Almanac/<root hash>/   macOS: index.sqlite, almanac.lock
+~/.cache/Almanac/<root hash>/           Linux ($XDG_CACHE_HOME/Almanac when set)
+```
+
+Each root gets its own cache subfolder, named by a hash of the root path, so several roots never share an index. Hidden files and folders are never indexed, and inside `skills/` only `SKILL.md` is.
+
+<p align="center">
+  <img src="docs/images/skill-file.png" alt="A skill's SKILL.md on disk next to the output of almanac show release-notes" width="100%">
+</p>
+
+## Front matter
+
+Every file starts with YAML front matter and carries `schema: 1`. Keys are flat (scalars or lists of scalars), so a front matter viewer can show them as a table. Readers accept `---` or `...` as the closing line; Almanac writes `---`. Unknown keys are kept.
+
+**Memory** (`memory/**/*.md`)
+
+```markdown
+---
+title: Hashmark shows front matter as a table
+kind: project
+tags: [hashmark, front-matter, design]
+agent: claude-desktop
+source: conv_01JF8Q
+last_source: run_8fa3
+created: 2026-12-09T14:02:00-08:00
+updated: 2026-12-11T12:05:00-08:00
+confidence: high
+links: [projects/almanac.md]
+supersedes: mem_01JF8Q01D10000000000000000
+id: mem_01JF8QFV110000000000000000
+schema: 1
+---
+Keep front matter keys flat so a front matter view can render every key as a table row.
+```
+
+Required: `schema`, `id`, `kind`, `title`, `created`, `updated`, `source`. `kind` is one of `fact`, `preference`, `project`, `person`, `decision`, plus `rule` and `handoff`. Optional `repo` scopes a note to one repository; absent means global. `source` is the original author and is kept on append; `last_source` is the latest appender.
+
+**Skill** (`skills/<name>/SKILL.md`)
+
+```markdown
+---
+name: release-notes
+description: Draft release notes from merged pull requests since the last tag, grouped by area, and list anything that needs a human decision.
+version: 1.2.0
+tools: [almanac.memory.search, almanac.memory.read, git.*]
+approvals: [git.push=ask, mail.send=ask]
+tags: [release, writing]
+schema: 1
+---
+# Release notes
+
+1. Find the last tag with `git describe --tags --abbrev=0`.
+2. List merged pull requests since that tag.
+```
+
+Required: `schema`, `name`, `description`. `tools` is an allow-list in `server.tool` form, and `approvals` is a flat list of `server.tool=allow|ask|deny` entries.
+
+**Routine** (`routines/<name>.md`)
+
+```markdown
+---
+name: release-notes-friday
+schedule: "0 16 * * 5"
+enabled: true
+skill: release-notes
+agent: default
+approval: ask
+description: Draft the week's release notes every Friday afternoon.
+schema: 1
+---
+Draft release notes for everything merged this week and leave them for review. Do not push.
+```
+
+Required: `schema`, `name`, `schedule` (5-field cron, local time). Almanac stores routines; it does not run them.
+
+The JSON Schemas are in [schemas/](schemas/), and `almanac schema memory|skill|routine|plan|common` prints them. More samples are in [fixtures/valid/](fixtures/valid/).
+
+## CLI reference
+
+Global option: `--root <DIR>` sets the Almanac root for any command.
+
+| Command | What it does |
+|---|---|
+| `almanac init` | Create the folder layout and an empty index (safe to run again) |
+| `almanac add memory <TITLE> [--body TEXT \| --stdin] [--kind KIND] [--tags a,b] [--path REL] [--source SRC] [--repo REPO] [--overwrite]` | Write a memory note. `--repo` scopes it to one repository (`--kind rule` makes it a rule for `sync`) |
+| `almanac add skill <NAME> --description TEXT [--body TEXT] [--overwrite]` | Scaffold `skills/<name>/SKILL.md` |
+| `almanac add routine <NAME> --schedule CRON [--skill NAME] [--body TEXT] [--overwrite]` | Scaffold `routines/<name>.md` |
+| `almanac search [QUERY]... [--scope memory\|skills\|routines\|plans\|all] [--kind KIND] [--tag TAG] [--repo REPO] [--limit N] [--json]` | Full-text search, ranked by BM25 (default scope `memory`, limit 10). `--repo` returns that repository's notes plus global ones |
+| `almanac show <KEY> [--json]` | Print a note, skill or routine by path, `mem_` id or skill name |
+| `almanac reindex` | Delete this root's cached index and rebuild it from the files |
+| `almanac paths [--json]` | Print the resolved root, cache folder and extra roots |
+| `almanac doctor [--json] [--fix]` | Validate front matter; find duplicates, orphans, broken links and secrets. `--fix` removes leftover temp files. Exits 1 on errors |
+| `almanac watch [--poll]` | Keep the index in sync with file changes (FSEvents on macOS) until interrupted |
+| `almanac mcp [--no-watch] [--underscore-names]` | Run the MCP server on stdio |
+| `almanac schema <memory\|skill\|routine\|plan\|common>` | Print a front matter JSON Schema |
+| `almanac import <ADAPTER> <PATH> [--split auto\|file\|bullets\|headings\|paragraphs] [--full] [--json]` | Preview an import from another tool and stage a plan; writes nothing to your memory (see [Import from other tools](#import-from-other-tools)) |
+| `almanac import apply [PLAN] [--only ID,ID] [--resolve new-file\|replace] [--yes] [--dry-run] [--json]` | Write items from a staged plan. Shows what it will write and asks you to confirm; `--yes` skips the prompt |
+| `almanac import show [PLAN] [--id ID] [--json]` | Review a staged plan again, or one item in full |
+| `almanac import list` / `clean` / `adapters` | List staged plans, delete them, or list the adapters and the inputs they take |
+| `almanac skill install --target claude-code\|codex\|cursor\|grok-build\|store\|dir:<PATH> [--scope user\|project] [--force] [--dry-run]` | Copy the bundled Almanac agent skill into a tool's skills folder (see [Agent skill](#agent-skill)) |
+| `almanac skill install --all [--target T]... [--link] [--scope user\|project] [--force] [--dry-run]` | Install every skill in the store into each tool's skills folder, by copy or symlink (`--link`) |
+| `almanac sync [--target T]... [--all] [--scope repo\|global\|both] [--repo DIR] [--path T=FILE] [--dry-run] [--force]` | Write your rules into each agent's own instruction file, inside a managed block (see [Sync](#sync-one-set-of-rules-for-every-agent)) |
+| `almanac sync --status [--json]` | List each target, its file and whether it is in sync, out of date, drifted or missing |
+| `almanac sync --import-drift` | Stage hand edits found in drifted blocks as an import plan, for review and apply |
+| `almanac skill show` | Print the bundled Almanac agent skill |
+
+## MCP tools
+
+| Tool | Arguments | What it does |
+|---|---|---|
+| `memory.search` | `query`, `scope?`, `kind?`, `tag?`, `repo?`, `limit?` (≤ 50) | Ranked full-text search with snippets; returns the best matching section per file. Scoped to the repository around the server's working folder (or `repo`) plus global notes; `repo: "all"` searches everything |
+| `memory.read` | `id` or `path` | Front matter, body and content `hash` of one note (also reads `routines/` and `plans/` paths) |
+| `memory.write` | `title`, `body`, `path?`, `kind?`, `tags?`, `links?`, `confidence?`, `repo?`, `source?`, `overwrite?`, `expected_hash?` | Create a note, or replace one with `overwrite: true` |
+| `memory.append` | `text`, `id` or `path`, `source?`, `expected_hash?` | Add text to the end of a note without changing its original `source` |
+| `skills.list` | none | List skills with name, description and optional `tools`, `approvals` and `policy` |
+| `skills.read` | `name` | Read a skill's `SKILL.md` and list its resource files |
+| `memory.import_preview` | `plan?`, `include_diffs?`, `limit?` (≤ 200) | Read-only. Show a staged import plan: each candidate from another tool marked new, duplicate, near duplicate, conflict or refused, with diffs. It cannot create or apply a plan |
+
+The server speaks MCP protocol `2025-06-18` (and answers `2025-03-26` and `2024-11-05`). Skills and routines are read-only over MCP in v0.1; use the CLI or an editor to change them.
+
+## How safety works
+
+<p align="center">
+  <img src="docs/images/doctor.png" alt="almanac doctor reports a pasted secret, a bad kind and a bad approval, and a write containing a token is refused" width="100%">
+</p>
+
+- **Atomic writes.** Each write goes to a hidden temp file in the target's own folder, is flushed to disk, then renamed (or linked, for create-only writes) into place. A crash never leaves half a file, and readers never see a partial write.
+- **No silent overwrites.** Creating a note fails if the file already exists unless `overwrite` is set. Every read returns a content hash; a write or append that passes `expected_hash` only goes ahead if the file still has that hash. If you edited the file in the meantime, the agent gets a `conflict` and re-reads instead of clobbering your change. An advisory lock serialises Almanac writers across processes.
+- **Secret tripwire.** Before anything is written, Almanac scans the title, body, tags, links and source for private keys, common API key and token formats, JWTs, bearer tokens, URLs with passwords, and `password=`/`token=` style assignments. A hit is refused, and the error names the kind, field and line but never the value. `doctor` rescans every file on disk, so a key pasted in by hand is caught too. It is a tripwire, not a vault.
+- **`op://` references are allowed.** A 1Password reference such as `op://Work/GitHub/token` names a secret without containing one, so it passes. A real key on the same line is still refused.
+- **Human edits are respected.** Editing a file in your editor never triggers a rewrite by Almanac, and `updated` only changes on Almanac's own writes.
+
+## Configuration
+
+| Setting | Meaning |
+|---|---|
+| `--root <DIR>` | Almanac root for one command (wins over `ALMANAC_HOME`) |
+| `ALMANAC_HOME` | Almanac root (default `~/Almanac`); a leading `~/` is expanded |
+| `ALMANAC_CACHE` | Cache base folder (default `~/Library/Caches/Almanac` on macOS, `~/.cache/Almanac` on Linux) |
+| `ALMANAC_EXTRA_ROOTS` | Extra read-only folders to index, separated by `:` |
+| `<root>/.almanac.toml` | Extra read-only folders to index (see below) |
+
+To index a plan folder owned by another tool, list it in `~/Almanac/.almanac.toml` ([examples/almanac.toml](examples/almanac.toml)):
+
+```toml
+[[extra_roots]]
+path = "~/Skipper/plans"
+kind = "plan"
+readonly = true
+```
+
+Plans then appear as `plans/<file>.md` in `search --scope plans`, `show` and `memory.search`. Almanac never writes to an extra root, and `doctor` reports plan problems as warnings. Only `kind = "plan"` is supported.
+
+## Import from other tools
+
+`almanac import` brings memories in from other tools. It first shows you what is new, what you already have and what disagrees, and writes only what you approve. Reviewing never changes your memory folder.
+
+```sh
+almanac import claude-code ~/.claude                  # preview: stage a plan and print the review
+almanac import mem0 ~/Downloads/mem0-export.json
+almanac import apply                                  # write the NEW items of the latest plan (asks you to confirm)
+almanac import apply --only c-1a2b3c4d --resolve replace
+```
+
+| Adapter (aliases) | Reads |
+|---|---|
+| `claude-code` (`claude`) | `CLAUDE.md`, `CLAUDE.local.md`, `.claude/rules/*.md`, and auto memory in `~/.claude/projects/*/memory/` |
+| `agents-md` (`codex`) | `AGENTS.md` and `AGENTS.override.md` |
+| `cursor` | `.cursor/rules/**/*.mdc` and the legacy `.cursorrules` |
+| `mem0` (`json`, `jsonl`) | A Mem0 JSON export, or any JSON / JSONL list of memories |
+| `markdown` (`basic-memory`, `obsidian`, `text`) | A folder of Markdown notes, or one file such as a pasted memory list from ChatGPT or Claude |
+
+Each candidate is checked for secrets and then sorted:
+
+| Class | Meaning | Written by `apply` |
+|---|---|---|
+| `new` | Nothing like it in your memory | Yes, by default |
+| `duplicate` | Same text after ignoring case, punctuation and spacing | Never |
+| `near-dup` | Mostly the same text as an existing note; shown with a diff | Only if you name it with `--only` |
+| `conflict` | Same title, or imported from the same place before, but different text; shown with a diff | Only if you name it with `--only` |
+| `refused` | Looks like a key or credential | Never, and the text is not kept |
+
+Applying is a human step: it asks `proceed? [y/N]`, and there is no MCP tool that applies an import. New notes go under `memory/imports/<adapter>/` with `source: import:<adapter>` and the original timestamps when the source has them. Plans are staged in the cache folder, so deleting the cache loses nothing. Full details are in [docs/import.md](docs/import.md).
+
+## Agent skill
+
+Almanac bundles a skill, `skills/almanac/SKILL.md`, that teaches an agent to search and read memory and skills through the MCP server at the start of a task and whenever context is missing, and to write or append only when you explicitly ask or approve. Its `approvals` ask before `almanac.memory.write` and `almanac.memory.append`. The MCP server's `initialize` response carries a short version of the same rules in `instructions`.
+
+```sh
+almanac skill install --target claude-code
+almanac skill install --target codex --scope project
+```
+
+| Target | User (`--scope user`, default) | Project (`--scope project`) |
+|---|---|---|
+| `claude-code` | `~/.claude/skills/almanac/SKILL.md` | `.claude/skills/almanac/SKILL.md` |
+| `codex` | `~/.agents/skills/almanac/SKILL.md` | `.agents/skills/almanac/SKILL.md` |
+| `cursor` | `~/.cursor/skills/almanac/SKILL.md` | `.cursor/skills/almanac/SKILL.md` |
+| `grok-build` | `~/.grok/skills/almanac/SKILL.md` | `.grok/skills/almanac/SKILL.md` |
+| `store` | `<your Almanac folder>/skills/almanac/SKILL.md` | same |
+| `dir:<path>` | `<path>/almanac/SKILL.md` | same |
+
+Installing never replaces a copy you edited unless you pass `--force`. The tool also needs the MCP config from [Use it from your agent](#use-it-from-your-agent). Full details are in [docs/agent-skill.md](docs/agent-skill.md).
+
+## Sync: one set of rules for every agent
+
+If you use several coding agents, each has its own instruction file. `almanac sync` keeps your rules in Almanac and writes a copy into each of those files, so they all follow the same rules. A rule is a memory note with `kind: rule` (or the tag `rule`). Without `repo` it is global; with `repo` it applies only in that repository.
+
+```sh
+almanac add memory "Run tests before committing" --kind rule --body "Run the tests before every commit."
+almanac sync --status      # what each tool's file looks like now
+almanac sync --dry-run     # the diff, nothing written
+almanac sync               # write the copies
+```
+
+| Target | Repo file | User-level file (global rules) |
+|---|---|---|
+| `claude-code` | `CLAUDE.md` | `~/.claude/CLAUDE.md` |
+| `codex` (and T3 Code driving Codex) | `AGENTS.md` | `~/.codex/AGENTS.md` |
+| `cursor` | `.cursor/rules/almanac.mdc` (`alwaysApply: true`) | none: the repo file carries global rules too |
+| `grok-build` | `AGENTS.md` (shared with `codex`) | `~/.grok/rules/almanac.md` |
+| `t3-code` | the `claude-code` and `codex` files | same |
+| `dir:<path>` | `<path>/almanac.md` | |
+
+Sync writes only inside a managed block, `<!-- almanac:begin v1 hash=... -->` ... `<!-- almanac:end -->`, and never changes text outside it. If someone edits the block by hand, sync notices (the hash no longer matches), leaves the file alone and tells you: `almanac sync --import-drift` stages the edit through the import review so you can keep it, and `--force` replaces it. All writes are atomic, and text that looks like a key is refused. By default it syncs the tools it finds in the repository; `--target` (repeatable) or `--all` choose explicitly. `almanac skill install --all` puts every skill in your store into each tool's skills folder.
+
+Details, and the sources checked for each tool, are in [docs/sync.md](docs/sync.md).
+
+## Roadmap
+
+- Test file watching on macOS (FSEvents and APFS); so far it has only run on Linux.
+- Hashmark Quick Look front matter table and Spotlight importer for `.md` files.
+- A name check for "Almanac" before publishing (it is a working name).
+
+## Development
+
+```sh
+cargo test        # schemas and fixtures, atomic and concurrent writes, index rebuild, paths, extra roots, watcher, MCP over stdio, import, skill install
+```
+
+Design notes and contract details are in [DESIGN.md](DESIGN.md).
+
+## License
+
+Apache-2.0.

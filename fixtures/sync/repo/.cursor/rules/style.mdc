@@ -1,0 +1,6 @@
+---
+description: Code style
+globs: ["src/**/*.ts"]
+alwaysApply: false
+---
+Use two spaces in TypeScript files.

@@ -1,0 +1,5 @@
+# Legacy rules
+
+## Naming
+
+Components are PascalCase, hooks start with use.

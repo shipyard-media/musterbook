@@ -1,0 +1,6 @@
+# ~/Almanac/.almanac.toml (optional). Extra read-only folders to index.
+# Example: Skipper's plan folder, indexed as plans/<file>.md. Almanac never writes there.
+[[extra_roots]]
+path = "~/Skipper/plans"
+kind = "plan"
+readonly = true

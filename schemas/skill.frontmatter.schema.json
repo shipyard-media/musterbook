@@ -1,0 +1,65 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:almanac:schema:1:skill-frontmatter",
+  "title": "skills/<name>/SKILL.md front matter",
+  "description": "Superset of the common SKILL.md convention. name + description are what existing skills already have; add 'schema: 1' to import one. tools and policy are from the contract page; approvals is PROPOSED. Unknown keys allowed.",
+  "type": "object",
+  "required": [
+    "schema",
+    "name",
+    "description"
+  ],
+  "properties": {
+    "schema": {
+      "$ref": "urn:skipper:schema:1:common#/$defs/schemaVersion"
+    },
+    "name": {
+      "$ref": "urn:almanac:schema:1:almanac-common#/$defs/kebabName",
+      "description": "Must equal the directory name. Skills are identified by name, there is no skl_ id."
+    },
+    "description": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 1024
+    },
+    "tools": {
+      "type": "array",
+      "items": {
+        "$ref": "urn:almanac:schema:1:almanac-common#/$defs/toolRef"
+      },
+      "description": "Optional allow-list, checked against exeat policy tools rules."
+    },
+    "approvals": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^[A-Za-z0-9_*-]+\\.[A-Za-z0-9_.*-]+=(?:allow|ask|deny)$"
+      },
+      "uniqueItems": true,
+      "maxItems": 64,
+      "description": "PROPOSED flat form: list of 'server.tool=allow|ask|deny' entries, e.g. [\"mail.send=ask\"]. The per-tool approval the skill asks for. May only tighten the exeat policy, never loosen it. A tool must appear at most once (checked by doctor). Skipper to confirm."
+    },
+    "policy": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_.-]+$",
+      "description": "Optional exeat policy profile name."
+    },
+    "version": {
+      "type": "string",
+      "maxLength": 40
+    },
+    "tags": {
+      "$ref": "urn:almanac:schema:1:almanac-common#/$defs/tags"
+    },
+    "updated": {
+      "$ref": "urn:skipper:schema:1:common#/$defs/timestamp"
+    },
+    "source": {
+      "$ref": "urn:almanac:schema:1:almanac-common#/$defs/source"
+    },
+    "last_source": {
+      "$ref": "urn:almanac:schema:1:almanac-common#/$defs/source",
+      "description": "Optional, flat. Who made the latest append (same allowed values as source). source stays the original provenance and is not changed by append."
+    }
+  }
+}

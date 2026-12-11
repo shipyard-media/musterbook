@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:almanac:schema:1:almanac-common",
+  "title": "Almanac shared definitions",
+  "description": "Definitions Almanac adds on top of common.schema.json. PROPOSED to move into common.schema.json (source, toolRef, kebabName, tags).",
+  "$defs": {
+    "source": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200,
+      "pattern": "^(conv_[0-9A-Za-z]{4,32}|run_[0-9A-Za-z]{4,32}|tc_[0-9A-Za-z]{2,32}|user|cli|mcp:[A-Za-z0-9._-]{1,64}|import:.{1,150})$",
+      "description": "Provenance of a write. A conv_/run_/tc_ id lets a Wake trace link to the memory; 'user' for something the person said directly; 'cli' for almanac add; 'mcp:<client>' for an MCP client that passed no id; 'import:<what>' for migrations.",
+      "examples": ["run_8fa2", "conv_01JF8Q", "user", "cli", "mcp:claude-desktop"]
+    },
+    "tags": {
+      "type": "array",
+      "items": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_/-]{0,39}$" },
+      "uniqueItems": true,
+      "maxItems": 32
+    },
+    "toolRef": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_*-]+\\.[A-Za-z0-9_.*-]+$",
+      "description": "server.tool, the same dotted form as trace tool.call and exeat policy 'tools' rules. '*' wildcards allowed (almanac.memory.*)."
+    },
+    "kebabName": { "type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$", "maxLength": 64 }
+  }
+}

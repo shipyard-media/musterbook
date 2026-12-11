@@ -1,0 +1,4 @@
+---
+alwaysApply: true
+---
+Read the relevant source files before proposing changes. Never modify generated files in dist/ or build/.
