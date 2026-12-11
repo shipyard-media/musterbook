@@ -35,12 +35,12 @@ Musterbook works on its own, with nothing else installed. It also pairs well wit
 From source (Rust 1.91 or newer):
 
 ```sh
-git clone https://github.com/toddw/almanac && cd almanac
+git clone https://github.com/toddw/musterbook && cd musterbook
 cargo build --release
 install -m 755 target/release/musterbook /usr/local/bin/   # or add target/release to PATH
 ```
 
-Or, once releases are published, download the archive for your platform (macOS Apple silicon or Intel, Linux x86_64 or arm64) from the [releases page](https://github.com/toddw/almanac/releases) and put `musterbook` on your `PATH`. A Homebrew formula is drafted in [packaging/homebrew/musterbook.rb](packaging/homebrew/musterbook.rb) but not published yet.
+Or, once releases are published, download the archive for your platform (macOS Apple silicon or Intel, Linux x86_64 or arm64) from the [releases page](https://github.com/toddw/musterbook/releases) and put `musterbook` on your `PATH`. A Homebrew formula is drafted in [packaging/homebrew/musterbook.rb](packaging/homebrew/musterbook.rb) but not published yet.
 
 Musterbook is written in Rust (edition 2021, Rust 1.91 or newer) and builds SQLite with FTS5 in, so there is nothing else to install.
 
