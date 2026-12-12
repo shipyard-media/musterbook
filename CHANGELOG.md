@@ -6,9 +6,9 @@ All notable changes to Musterbook are recorded here. The format follows
 
 ## [Unreleased]
 
-## [0.1.0] - Unreleased
+## [0.1.0] - 2026-12-12
 
-First release. Not yet tagged or published; the date is set when the v0.1.0 tag is cut.
+First release.
 
 ### Added
 

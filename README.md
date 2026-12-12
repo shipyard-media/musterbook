@@ -50,13 +50,17 @@ cargo install --path .   # builds in release mode and installs musterbook into ~
 
 `cargo install` puts `musterbook` in `~/.cargo/bin`; make sure that folder is on your `PATH`.
 
-With Homebrew, once v0.1.0 is released (the formula is not published yet):
+With Homebrew:
 
 ```sh
 brew install shipyard-media/tap/musterbook   # builds from source with Rust
 ```
 
-Until then, build from source as above. Musterbook is not on crates.io yet.
+From crates.io:
+
+```sh
+cargo install musterbook
+```
 
 Musterbook is written in Rust (edition 2021, Rust 1.91 or newer) and builds SQLite with FTS5 in, so there is nothing else to install. Prebuilt archives for macOS (Apple silicon and Intel) and Linux (x86_64 and arm64) will be attached to releases later.
 
