@@ -93,7 +93,7 @@ fn delete_index_rebuild_same_results() {
         "Hashmark",
         "Markdown app with live reload of external edits.",
     );
-    s.write_memory(&WriteReq { path: Some("projects/skipper.md".into()), title: "Skipper".into(), body: "# Skipper\n\n## Loop\nPlans then calls the model.\n\n## Sandbox\nUses exeat for risky work.".into(), kind: Some("project".into()), tags: vec!["rust".into()], source: "user".into(), ..Default::default() }).unwrap();
+    s.write_memory(&WriteReq { path: Some("projects/planloop.md".into()), title: "planloop".into(), body: "# planloop\n\n## Loop\nPlans then calls the model.\n\n## Sandbox\nUses exeat for risky work.".into(), kind: Some("project".into()), tags: vec!["rust".into()], source: "user".into(), ..Default::default() }).unwrap();
     s.add_skill(
         "morning-brief",
         "Summarize plans that changed overnight",
@@ -131,7 +131,7 @@ fn delete_index_rebuild_same_results() {
     assert_eq!(before, after);
     assert_eq!(docs_before, s.index().unwrap().doc_paths().unwrap());
     // and nothing was lost from the files
-    assert!(s.root.join("memory/projects/skipper.md").is_file());
+    assert!(s.root.join("memory/projects/planloop.md").is_file());
 }
 
 #[test]
@@ -551,10 +551,10 @@ fn readers_never_see_a_partial_file_while_it_is_rewritten() {
 #[test]
 fn plan_step_markers_and_unknown_keys_are_tolerated() {
     let (d, s) = store();
-    let plans = d.path().join("Skipper-plans");
+    let plans = d.path().join("Planloop-plans");
     fs::create_dir_all(&plans).unwrap();
     let s = with_extra_plans(&d, &s.root, &plans);
-    fs::write(plans.join("2026-12-11-fix-billing.md"), "---\nschema: 1\nid: plan_01JF8R\nstatus: active\nconv: conv_01JF8Q\nowner: skipper\nreviewer: alex\n---\n# Fix the failing billing test\n- [x] Read the failing test <!-- step:s1 -->\n- [ ] Round half-cent amounts <!-- step:s2 -->\n- [ ] A human added step\n").unwrap();
+    fs::write(plans.join("2026-12-11-fix-billing.md"), "---\nschema: 1\nid: plan_01JF8R\nstatus: active\nconv: conv_01JF8Q\nowner: planloop\nreviewer: alex\n---\n# Fix the failing billing test\n- [x] Read the failing test <!-- step:s1 -->\n- [ ] Round half-cent amounts <!-- step:s2 -->\n- [ ] A human added step\n").unwrap();
     let h = s
         .search(
             "billing",
@@ -665,7 +665,7 @@ fn doctor_finds_problems() {
         .unwrap();
     assert_eq!(
         plan.severity, "warn",
-        "plan problems are warnings; Skipper owns plans"
+        "plan problems are warnings; planloop owns plans"
     );
     assert!(f.iter().any(|x| x.severity == "error"));
     assert!(
@@ -723,7 +723,7 @@ fn watcher_picks_up_external_edits_within_one_second() {
     // in-place write, like an editor
     fs::write(s.root.join("memory/live.md"), "# Live\n\nzanzibar").unwrap();
     let d1 = wait("zanzibar", true);
-    // atomic replace, like Hashmark / Skipper
+    // atomic replace, like Hashmark / planloop
     let tmp = s.root.join("memory/.live.md.tmp");
     fs::write(&tmp, "# Live\n\nquokka").unwrap();
     fs::rename(&tmp, s.root.join("memory/live.md")).unwrap();

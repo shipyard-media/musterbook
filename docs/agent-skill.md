@@ -51,4 +51,4 @@ Locations, from each tool's docs (December 2026):
 
 The skill only helps once the tool can reach the server, so also add the MCP config from `examples/` (`musterbook mcp`).
 
-Unknown front matter keys (`tools`, `approvals`, `schema`) are ignored by Claude Code, Codex and Cursor as far as their docs say; they matter to Musterbook and Skipper. Claude Code's own `allowed-tools` key is deliberately not set, so installing the skill never pre-approves a tool.
+Unknown front matter keys (`tools`, `approvals`, `schema`) are ignored by Claude Code, Codex and Cursor as far as their docs say; they matter to Musterbook and planloop. Claude Code's own `allowed-tools` key is deliberately not set, so installing the skill never pre-approves a tool.

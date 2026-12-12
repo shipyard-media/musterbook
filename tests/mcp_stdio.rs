@@ -288,7 +288,7 @@ fn example_configs_are_well_formed() {
     assert_eq!(j["mcpServers"]["musterbook"]["args"], json!(["mcp"]));
     let t = std::fs::read_to_string("examples/codex_config.toml").unwrap();
     assert!(t.contains("[mcp_servers.musterbook]") && t.contains(r#"args = ["mcp"]"#));
-    let y = std::fs::read_to_string("examples/skipper_config.yaml").unwrap();
+    let y = std::fs::read_to_string("examples/planloop_config.yaml").unwrap();
     let v: Value = serde_yaml_ng::from_str(&y).unwrap();
     assert_eq!(
         v["tools"]["mcp_servers"]["musterbook"]["args"],

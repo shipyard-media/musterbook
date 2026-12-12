@@ -38,10 +38,10 @@ The third goal is that nothing risky happens without leave. Sending mail, pushin
 |---|---|---|---|
 | exeat | Sandboxes, policy, approvals, audit, key handling | Exists | Rust |
 | Hashmark | Markdown app with live reload | Exists | Swift |
-| Skipper | Agent loop and daemon | In progress | Rust |
+| planloop | Agent loop and daemon | In progress | Rust |
 | Musterbook | Memory, skills and routines | In progress | Rust |
 | Tide | Model gateway with aliases | Planned | Rust |
-| Wake | Traces for every run | Planned, with Skipper | Rust |
+| Wake | Traces for every run | Planned, with planloop | Rust |
 | Watch | Scheduled routines | Planned | Rust |
 | Berth | Menu bar app | Concept | Swift |
 
@@ -56,7 +56,7 @@ Each product keeps its own files, so each one works alone. Musterbook's memory, 
   memory/
   skills/<name>/SKILL.md
   routines/<name>.md
-  .musterbook.toml          optional: extra read-only roots, e.g. ~/Skipper/plans
+  .musterbook.toml          optional: extra read-only roots, e.g. ~/Planloop/plans
 ```
 
 A few conventions keep the folder pleasant to browse:
@@ -121,32 +121,32 @@ Deleting the index loses nothing. The next command rebuilds it from the Markdown
 - skill folders without a `SKILL.md`;
 - anything that looks like a key or a token.
 
-Problems in plans are reported as warnings, because Skipper owns plans.
+Problems in plans are reported as warnings, because planloop owns plans.
 
-## Skipper
+## planloop
 
-Skipper is the agent loop. It receives a message, writes or updates a plan, calls a model, runs tools, and repeats until the task is done or cancelled. Each plan is a Markdown file with a task list, and each step can carry a marker such as `<!-- step:s1 -->` so Skipper can find it again after a person edits the file. A person may tick a box, add a step or reword one, and Skipper reads those edits as instructions.
+planloop is the agent loop. It receives a message, writes or updates a plan, calls a model, runs tools, and repeats until the task is done or cancelled. Each plan is a Markdown file with a task list, and each step can carry a marker such as `<!-- step:s1 -->` so planloop can find it again after a person edits the file. A person may tick a box, add a step or reword one, and planloop reads those edits as instructions.
 
-Skipper writes a trace of every step to `sessions/<conv_id>/trace.jsonl`. Each line is one JSON object with a shared envelope: a version, a timestamp, the conversation, the run, a sequence number and a type. The sequence number counts up by one within a conversation file, so a missing number is easy to spot.
+planloop writes a trace of every step to `sessions/<conv_id>/trace.jsonl`. Each line is one JSON object with a shared envelope: a version, a timestamp, the conversation, the run, a sequence number and a type. The sequence number counts up by one within a conversation file, so a missing number is easy to spot.
 
 ### Plans and people
 
 The plan file is the shared surface between the agent and the person. That is why it has to survive being edited by hand. Rules that follow from this:
 
-- Skipper owns the front matter and the step ids.
-- A step added by hand may have no id until Skipper sees it.
-- Skipper re-reads the file before it writes, and merges rather than overwrites.
+- planloop owns the front matter and the step ids.
+- A step added by hand may have no id until planloop sees it.
+- planloop re-reads the file before it writes, and merges rather than overwrites.
 - Writes are atomic, so Hashmark can reload the file while it changes.
 
 ## exeat
 
 exeat is the execution authority. It runs tools in sandboxes, applies network and command rules from a policy file, asks for approvals, and writes the audit log. It injects real keys only on requests to the hosts that the policy binds them to, so code inside a sandbox only ever holds a placeholder.
 
-The daemon listens on a socket in `~/.exeat` and answers a small HTTP API. Errors come back as a JSON object with an `error` field. Events stream over server-sent events. Skipper reuses these conventions for its own socket so that clients only need one style of connection.
+The daemon listens on a socket in `~/.exeat` and answers a small HTTP API. Errors come back as a JSON object with an `error` field. Events stream over server-sent events. planloop reuses these conventions for its own socket so that clients only need one style of connection.
 
 ### Approvals
 
-An approval is a pending record with an id, a label, a detail and a state. The states are pending, approved, denied and expired. An expired ask counts as a deny. The default wait is ten minutes. Skipper never approves anything itself; it asks exeat and waits.
+An approval is a pending record with an id, a label, a detail and a state. The states are pending, approved, denied and expired. An expired ask counts as a deny. The default wait is ten minutes. planloop never approves anything itself; it asks exeat and waits.
 
 ## Hashmark
 
@@ -159,9 +159,9 @@ Two details matter for anyone writing files that Hashmark shows:
 
 ## Models
 
-Local models are served by Ollama, the MLX server or LM Studio, all of which speak an OpenAI-compatible API. Tide, when it exists, puts one address in front of them with aliases such as `local/coder` and `local/fast`. Frontier models are reached only through exeat's egress path, so the key never reaches Skipper or Tide. Until that path exists, only local aliases work, which is fine: a local-only agent is already a useful product.
+Local models are served by Ollama, the MLX server or LM Studio, all of which speak an OpenAI-compatible API. Tide, when it exists, puts one address in front of them with aliases such as `local/coder` and `local/fast`. Frontier models are reached only through exeat's egress path, so the key never reaches planloop or Tide. Until that path exists, only local aliases work, which is fine: a local-only agent is already a useful product.
 
-Local models differ in how well they support tool calls. Skipper has to detect that for each alias and fall back to a plain-text tool format when needed.
+Local models differ in how well they support tool calls. planloop has to detect that for each alias and fall back to a plain-text tool format when needed.
 
 ## Security notes
 
@@ -188,7 +188,7 @@ A tripwire is not a vault. It catches the common accidents, such as pasting a to
 
 ## Open threads
 
-- Confirm the shape of the skill `approvals` list with Skipper.
+- Confirm the shape of the skill `approvals` list with planloop.
 - Decide where the shared schemas live once a contract repository exists.
 - Run a name check on the working names before anything is public.
 - Try the live-edit case in Hashmark while a run is reading the same note.
@@ -220,17 +220,17 @@ The following is an illustration of how the pieces fit, written as a short dialo
 
 > Person: Fix the failing billing test.
 >
-> Skipper: Writes a plan with three steps and starts reading the test.
+> planloop: Writes a plan with three steps and starts reading the test.
 >
-> Skipper: Runs the tests in a sandbox. One test fails.
+> planloop: Runs the tests in a sandbox. One test fails.
 >
-> Skipper: Edits the invoice module and runs the tests again. All pass.
+> planloop: Edits the invoice module and runs the tests again. All pass.
 >
-> Skipper: Asks to push the branch. The request waits for the person.
+> planloop: Asks to push the branch. The request waits for the person.
 >
 > Person: Approves in the menu bar app.
 
-After the run, Skipper may save a durable fact through Musterbook, for example that the project rounds half-cent amounts before totaling. The fact lands as a Markdown file, shows up in Hashmark, and can be found later by any agent that searches memory.
+After the run, planloop may save a durable fact through Musterbook, for example that the project rounds half-cent amounts before totaling. The fact lands as a Markdown file, shows up in Hashmark, and can be found later by any agent that searches memory.
 
 ### What to check after a session like this
 

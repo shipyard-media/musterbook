@@ -21,7 +21,7 @@
 
 Musterbook keeps what your agents remember, the skills they follow and the routines they run as ordinary Markdown files with flat front matter, by default in `~/Musterbook`. A SQLite FTS5 index makes it fast to search, and a stdio [MCP](https://modelcontextprotocol.io) server lets Claude Code, Claude Desktop, Codex or any other MCP client search and read it, and write memory notes. Open the folder in any editor, read or fix anything by hand, and delete the index whenever you like: the next command rebuilds it from the files.
 
-Musterbook works on its own, with nothing else installed. It also pairs well with Skipper, exeat and Hashmark.
+Musterbook works on its own, with nothing else installed. It also pairs well with planloop, exeat and Hashmark.
 
 ## Why
 
@@ -94,7 +94,7 @@ args = ["mcp"]
 }
 ```
 
-Use the full path to the binary, because desktop apps do not always inherit your shell `PATH` (`which musterbook` shows it). Clients that reject dots in tool names can start the server with `musterbook mcp --underscore-names`, which advertises `memory_search` instead of `memory.search`; both spellings are always accepted. A Skipper config excerpt is in [examples/skipper_config.yaml](examples/skipper_config.yaml).
+Use the full path to the binary, because desktop apps do not always inherit your shell `PATH` (`which musterbook` shows it). Clients that reject dots in tool names can start the server with `musterbook mcp --underscore-names`, which advertises `memory_search` instead of `memory.search`; both spellings are always accepted. A planloop config excerpt is in [examples/planloop_config.yaml](examples/planloop_config.yaml).
 
 <p align="center">
   <img src="docs/images/mcp-session.png" alt="An MCP session over stdio: initialize, then tools/call memory.search with ranked results" width="100%">
@@ -263,7 +263,7 @@ To index a plan folder owned by another tool, list it in `~/Musterbook/.musterbo
 
 ```toml
 [[extra_roots]]
-path = "~/Skipper/plans"
+path = "~/Planloop/plans"
 kind = "plan"
 readonly = true
 ```
