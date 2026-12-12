@@ -1,6 +1,6 @@
 # Musterbook v0.1: design
 
-Status: milestones 1-3 built and tested on Linux (Dec 11, 2026). Not published. The name is Musterbook.
+Status: milestones 1-3 built and tested on Linux (Dec 11, 2026). Released as v0.1.0. The name is Musterbook.
 
 ## 1. Contract: where it comes from
 
@@ -157,7 +157,7 @@ Decided by the maintainer (Dec 11): the name is **Musterbook**; keep verbatim sc
 
 Still open:
 1. **Secrets**: should masked values (e.g. `sk-ant-…`, `****`) or other vault references (`env:NAME`, `keychain:…`) also be allowed? Today `op://`, `exeat-placeholder-*`, and the exact tokens `exeat-egress-anthropic-placeholder`, `exeat-egress-openai-placeholder` and `exeat-egress-xai-placeholder` pass.
-2. **Old nested `approvals`**: skill files written with the earlier nested map are now schema errors in `doctor`. Do any exist outside fixtures? (None expected; v0.1 is unpublished.)
+2. **Old nested `approvals`**: skill files written with the earlier nested map are now schema errors in `doctor`. Do any exist outside fixtures? (None expected.)
 
 ## 13. Importing from other tools, and the agent skill (Dec 11)
 
