@@ -38,5 +38,5 @@ First release.
 - `musterbook sync`, which keeps one set of rules in sync across Claude Code, Codex, Cursor and
   Grok Build and detects edits made by hand in the managed block.
 
-[Unreleased]: https://github.com/toddw/musterbook/compare/v0.1.0...HEAD
-[0.1.0]: https://github.com/toddw/musterbook/releases/tag/v0.1.0
+[Unreleased]: https://github.com/shipyard-media/musterbook/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/shipyard-media/musterbook/releases/tag/v0.1.0
