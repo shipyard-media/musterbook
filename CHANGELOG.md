@@ -8,6 +8,10 @@ All notable changes to Musterbook are recorded here. The format follows
 
 ### Changed
 
+- README screenshots regenerated from the current `musterbook` binary, replacing images that still
+  showed the old name. `scripts/readme-shots.py` regenerates them.
+- README rewritten: badges, source-only install steps, and a "Works with" section.
+
 - Timestamps now use the `time` crate instead of `chrono`. The on-disk format is unchanged:
   RFC 3339 with whole seconds, local time with a numeric offset.
 
