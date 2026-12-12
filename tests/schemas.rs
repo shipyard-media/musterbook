@@ -78,30 +78,30 @@ fn future_schema_is_reported_not_validated() {
     assert!(errs[0].contains("newer than this reader"), "{errs:?}");
 }
 
-/// Where Skipper keeps its schemas on this box, and the files we copy verbatim.
-/// To follow a Skipper rename: re-copy the files into schemas/contract/, update this list,
-/// and update `$ref`s to Skipper's common schema in our own schemas if its `$id` changed.
-const SKIPPER_SCHEMAS: &str = "/workspace/skipper/contract/schemas";
-const SKIPPER_COPIES: [&str; 2] = ["common.schema.json", "plan.schema.json"];
+/// Where Planloop keeps its schemas on this box, and the files we copy verbatim.
+/// To follow a Planloop rename: re-copy the files into schemas/contract/, update this list,
+/// and update `$ref`s to Planloop's common schema in our own schemas if its `$id` changed.
+const PLANLOOP_SCHEMAS: &str = "/workspace/planloop/contract/schemas";
+const PLANLOOP_COPIES: [&str; 2] = ["common.schema.json", "plan.schema.json"];
 
-/// The copied Skipper schemas must stay byte-identical to the originals (when Skipper's repo is on this box).
+/// The copied Planloop schemas must stay byte-identical to the originals (when Planloop's repo is on this box).
 #[test]
-fn copied_skipper_schemas_match_originals() {
-    let base = Path::new(SKIPPER_SCHEMAS);
+fn copied_planloop_schemas_match_originals() {
+    let base = Path::new(PLANLOOP_SCHEMAS);
     if !base.exists() {
-        eprintln!("skipper repo not present, skipping");
+        eprintln!("planloop repo not present, skipping");
         return;
     }
-    for f in SKIPPER_COPIES {
+    for f in PLANLOOP_COPIES {
         let src = base.join(f);
         assert!(
             src.exists(),
-            "{f} is missing from {SKIPPER_SCHEMAS}; did Skipper rename it?"
+            "{f} is missing from {PLANLOOP_SCHEMAS}; did Planloop rename it?"
         );
         let a = fs::read_to_string(&src).unwrap();
         let b = fs::read_to_string(Path::new("schemas/contract").join(f))
             .unwrap_or_else(|_| panic!("schemas/contract/{f} missing"));
-        assert_eq!(a, b, "{f} drifted from Skipper's copy; re-copy it");
+        assert_eq!(a, b, "{f} drifted from Planloop's copy; re-copy it");
     }
 }
 
@@ -132,13 +132,13 @@ fn own_schema_ids_are_neutral() {
     assert!(schema::validate(DocType::Memory, &fm).is_empty());
 }
 
-/// Run Skipper's own plan fixtures through our validator: valid ones pass, invalid ones fail
+/// Run Planloop's own plan fixtures through our validator: valid ones pass, invalid ones fail
 /// (as a parse error, a missing front matter or a schema error).
 #[test]
-fn skipper_plan_fixtures_conform() {
-    let base = Path::new("/workspace/skipper/contract/fixtures/plan");
+fn planloop_plan_fixtures_conform() {
+    let base = Path::new("/workspace/planloop/contract/fixtures/plan");
     if !base.exists() {
-        eprintln!("skipper fixtures not present, skipping");
+        eprintln!("planloop fixtures not present, skipping");
         return;
     }
     for e in walk(base.join("valid").to_str().unwrap()) {
