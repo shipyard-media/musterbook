@@ -10,4 +10,4 @@ links: [projects/exeat.md, decisions/index-sqlite-split.md]
 id: mem_01JF8QA1MC0000000000000000
 schema: 1
 ---
-Musterbook stores memory, skills and routines as plain Markdown under `~/Musterbook`, with a rebuildable SQLite FTS5 index and a stdio MCP server. Formerly called Logbook.
+Musterbook stores memory, skills and routines as plain Markdown under `~/Musterbook`, with a rebuildable SQLite FTS5 index and a stdio MCP server.

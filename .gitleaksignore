@@ -1,0 +1,3 @@
+# Historical finding: synthetic fixture value used to test Musterbook's own secret tripwire.
+# Not a real credential (verified by hand). History is intentionally not rewritten.
+ebd8f3370cf145cc094ae69d4ba4f825cc782629:fixtures/import/mem0/export.json:generic-api-key:58
