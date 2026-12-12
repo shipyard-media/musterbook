@@ -139,15 +139,38 @@ pub fn norm_ts(s: &str) -> Option<String> {
         fd!("[year]-[month]-[day]T[hour]:[minute]:[second][optional [.[subsecond]]][offset_hour sign:mandatory][offset_minute]"),
         fd!("[year]-[month]-[day]T[hour]:[minute]:[second][optional [.[subsecond]]] [offset_hour sign:mandatory][offset_minute]"),
     ];
-    for f in with_offset {
-        if let Ok(d) = OffsetDateTime::parse(s, f) {
-            return Some(format_rfc3339_z(d));
+    // The offset must carry minutes (+0800 or +08:00). Like chrono, reject +08 and a bare
+    // trailing '-'.
+    if offset_has_minutes(s) {
+        for f in with_offset {
+            if let Ok(d) = OffsetDateTime::parse(s, f) {
+                return Some(format_rfc3339_z(d));
+            }
         }
     }
     if let Ok(n) = s.parse::<f64>() {
         return epoch_ts(n);
     }
     None
+}
+
+/// True when `s` ends in an offset with minutes: a sign, two hour digits, and either two
+/// minute digits or ':' and two minute digits.
+fn offset_has_minutes(s: &str) -> bool {
+    let b = s.as_bytes();
+    let Some(i) = s.rfind(['+', '-']) else {
+        return false;
+    };
+    if i < 10 {
+        return false;
+    }
+    let tail = &b[i + 1..];
+    let digits = |x: &[u8]| x.iter().all(u8::is_ascii_digit);
+    match tail.len() {
+        4 => digits(tail),
+        5 => tail[2] == b':' && digits(&tail[..2]) && digits(&tail[3..]),
+        _ => false,
+    }
 }
 
 pub fn epoch_ts(n: f64) -> Option<String> {
@@ -228,6 +251,9 @@ mod tests {
         ("2026-08-01T14:30:00.Z", None),
         ("2026-08-01T14:30:00PST", None),
         ("2026-08-01T14:30:00+8:00", None),
+        ("2026-08-01T14:30:00+08", None),
+        ("2026-08-01T14:30:00-", None),
+        ("2026-08-01T14:30:00 +08", None),
         ("last tuesday", None),
         ("", None),
     ];
@@ -241,25 +267,32 @@ mod tests {
 
     #[test]
     fn on_disk_timestamps_round_trip_byte_for_byte() {
-        // Every distinct created/updated value in the fixtures must parse and format back unchanged.
+        // Every created/updated value in the fixtures must parse and format back unchanged.
+        // A value that does not parse is a failure, not a skip.
         let mut seen = 0;
         for dir in ["fixtures/valid", "fixtures/extra-roots"] {
             for e in walk_md(std::path::Path::new(dir)) {
                 let text = std::fs::read_to_string(&e).unwrap();
-                for line in text.lines() {
-                    for key in ["created: ", "updated: "] {
-                        if let Some(v) = line.strip_prefix(key) {
-                            let v = v.trim().trim_matches('"');
-                            if let Some(d) = parse_rfc3339(v) {
-                                let out = if v.ends_with('Z') {
-                                    format_rfc3339_z(d)
-                                } else {
-                                    format_local(d)
-                                };
-                                assert_eq!(out, v, "{} in {}", v, e.display());
-                                seen += 1;
-                            }
+                for (n, line) in text.lines().enumerate() {
+                    for key in ["created:", "updated:"] {
+                        let Some(rest) = line.strip_prefix(key) else {
+                            continue;
+                        };
+                        // Only "key: value" lines; the key inside prose is not a field.
+                        if !rest.starts_with(' ') {
+                            continue;
                         }
+                        let v = rest.trim().trim_matches('"');
+                        let d = parse_rfc3339(v).unwrap_or_else(|| {
+                            panic!("{}:{}: {key} {v:?} is not RFC 3339", e.display(), n + 1)
+                        });
+                        let out = if v.ends_with('Z') {
+                            format_rfc3339_z(d)
+                        } else {
+                            format_local(d)
+                        };
+                        assert_eq!(out, v, "{} in {}", v, e.display());
+                        seen += 1;
                     }
                 }
             }
