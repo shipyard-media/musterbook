@@ -1,9 +1,15 @@
 <h1 align="center">Musterbook</h1>
 
-<p align="center"><strong>One folder of memory, skills and routines for all your AI agents, as plain Markdown you own.</strong></p>
+<p align="center"><strong>Durable memory, skills and routines as plain Markdown under <code>~/Musterbook</code>, with a rebuildable SQLite FTS5 index and an MCP server any agent can use.</strong></p>
+
+<p align="center">
+  <a href="https://github.com/shipyard-media/musterbook/actions/workflows/ci.yml"><img src="https://github.com/shipyard-media/musterbook/actions/workflows/ci.yml/badge.svg" alt="CI status"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue.svg" alt="License: Apache-2.0"></a>
+</p>
 
 <p align="center">
   <a href="#quick-start">Quick start</a> ·
+  <a href="#works-with">Works with</a> ·
   <a href="#use-it-from-your-agent">Use it from your agent</a> ·
   <a href="#folder-layout">Layout</a> ·
   <a href="#front-matter">Front matter</a> ·
@@ -12,16 +18,19 @@
   <a href="#how-safety-works">Safety</a> ·
   <a href="#configuration">Configuration</a> ·
   <a href="#import-from-other-tools">Import</a> ·
-  <a href="#agent-skill">Agent skill</a>
+  <a href="#agent-skill">Agent skill</a> ·
+  <a href="CONTRIBUTING.md">Contributing</a>
 </p>
 
 <p align="center">
   <img src="docs/images/search.png" alt="musterbook search &quot;release notes&quot; --scope all returns ranked hits from memory, skills and routines" width="100%">
 </p>
 
-Musterbook keeps what your agents remember, the skills they follow and the routines they run as ordinary Markdown files with flat front matter, by default in `~/Musterbook`. A SQLite FTS5 index makes it fast to search, and a stdio [MCP](https://modelcontextprotocol.io) server lets Claude Code, Claude Desktop, Codex or any other MCP client search and read it, and write memory notes. Open the folder in any editor, read or fix anything by hand, and delete the index whenever you like: the next command rebuilds it from the files.
+Musterbook keeps what your agents remember, the skills they follow and the routines they run as ordinary Markdown files with flat front matter, by default in `~/Musterbook`. A SQLite FTS5 index makes it fast to search, and a stdio [MCP](https://modelcontextprotocol.io) server lets Claude Code, Claude Desktop, Codex, Cursor, Grok Build or any other MCP client search and read it, and write memory notes.
 
-Musterbook works on its own, with nothing else installed. It also pairs well with planloop, exeat and Hashmark.
+Each agent tool keeps its own notes in its own format, so what one learns is hard to share with the others. Musterbook gives them one shared memory that you can read. The Markdown files are the only source of truth: open the folder in any Markdown editor, read or fix anything by hand, and delete the index whenever you like. Nothing is lost, because the next command rebuilds it from the files.
+
+Musterbook works on its own, with nothing else installed. It also works alongside [planloop](https://github.com/shipyard-media/planloop), [exeat](https://github.com/shipyard-media/exeat) and [Hashmark](https://github.com/shipyard-media/hashmark); see [Works with](#works-with).
 
 ## Why
 
@@ -39,9 +48,9 @@ git clone https://github.com/shipyard-media/musterbook && cd musterbook
 cargo install --path .   # builds in release mode and installs musterbook into ~/.cargo/bin
 ```
 
-Or, once releases are published, download the archive for your platform (macOS Apple silicon or Intel, Linux x86_64 or arm64) from the [releases page](https://github.com/shipyard-media/musterbook/releases) and put `musterbook` on your `PATH`. A Homebrew formula is drafted in [packaging/homebrew/musterbook.rb](packaging/homebrew/musterbook.rb) but not published yet.
+There is no tagged release or crates.io package yet, so build from source. `cargo install` puts `musterbook` in `~/.cargo/bin`; make sure that folder is on your `PATH`.
 
-Musterbook is written in Rust (edition 2021, Rust 1.91 or newer) and builds SQLite with FTS5 in, so there is nothing else to install.
+Musterbook is written in Rust (edition 2021, Rust 1.91 or newer) and builds SQLite with FTS5 in, so there is nothing else to install. Prebuilt archives for macOS (Apple silicon and Intel) and Linux (x86_64 and arm64) will be attached to releases later.
 
 ```sh
 musterbook init                   # create ~/Musterbook/{memory,skills,routines} and an empty index
@@ -100,7 +109,15 @@ Use the full path to the binary, because desktop apps do not always inherit your
   <img src="docs/images/mcp-session.png" alt="An MCP session over stdio: initialize, then tools/call memory.search with ranked results" width="100%">
 </p>
 
-The session above is a real `initialize` and `tools/call memory.search` exchange, pretty-printed by a small script. The response's `structuredContent` repeats `content[0].text`, so it is folded to one line.
+The session above is a real `initialize` and `tools/call memory.search` exchange, pretty-printed. The response's `structuredContent` repeats `content[0].text`, so it is folded to one line.
+
+## Works with
+
+Musterbook stands alone. These tools are optional neighbours:
+
+- **[planloop](https://github.com/shipyard-media/planloop)**, an agent loop that plans each task and works through it step by step. It can call Musterbook's MCP tools for memory, with memory writes waiting for your approval. A plan folder under `~/Planloop/plans` can be indexed read-only as an extra root (see [Configuration](#configuration)), and a config excerpt is in [examples/planloop_config.yaml](examples/planloop_config.yaml).
+- **[exeat](https://github.com/shipyard-media/exeat)**, a sandbox for AI coding agents. Musterbook's secret tripwire lets exeat's placeholder tokens through, so a sandboxed agent can refer to a key it never sees without the write being refused (see [How safety works](#how-safety-works)).
+- **[Hashmark](https://github.com/shipyard-media/hashmark)**, a Markdown editor for Mac. `~/Musterbook` is a normal folder of Markdown, so you can open, read and edit any note, skill or routine in Hashmark.
 
 ## Folder layout
 
@@ -349,7 +366,6 @@ Details, and the sources checked for each tool, are in [docs/sync.md](docs/sync.
 
 - Hashmark Quick Look front matter table for `.md` files.
 - A native macOS browser with search.
-- A name check for "Musterbook" before publishing (it is a working name).
 
 ## Development
 
@@ -359,7 +375,7 @@ cargo fmt --all --check
 cargo clippy --all-targets -- -D warnings
 ```
 
-CI runs the same checks on macOS and Linux. Release binaries are built by `.github/workflows/release.yml` when a `v*` tag is pushed. See [CONTRIBUTING.md](CONTRIBUTING.md) and [CHANGELOG.md](CHANGELOG.md).
+CI runs the same checks on macOS and Linux. Release binaries are built by `.github/workflows/release.yml` when a `v*` tag is pushed. The README screenshots are regenerated from the real binary by `python3 scripts/readme-shots.py` (needs Google Chrome and ImageMagick). See [CONTRIBUTING.md](CONTRIBUTING.md) and [CHANGELOG.md](CHANGELOG.md).
 
 Design notes and contract details are in [DESIGN.md](DESIGN.md).
 
