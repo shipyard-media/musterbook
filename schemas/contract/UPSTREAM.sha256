@@ -1,0 +1,8 @@
+# sha256 of the vendored Planloop contract files, as copied from planloop commit
+# fad1f45af9ea6b3778b550f5b3ab1c9b61f014ca ("Rename Skipper to planloop").
+# Format: <sha256>  <path relative to the repo root>, like sha256sum output.
+# When re-copying from Planloop, update the hashes and the commit above.
+# Checked on every `cargo test` by vendored_contract_files_match_pinned_hashes.
+659a18fe0be433e44a3ea8e0317ba32f3539773d3d13e9c99430dfb8b5fb6627  schemas/contract/common.schema.json
+b0b81d2fc1469e68c9190c745a5d15931ebf779d42becd5106280a31cc54a9b7  schemas/contract/plan.schema.json
+30902687642051dae3aaa7f90a8436afeba083e32ea1fea7967c5f90ac55fbcf  fixtures/secrets/cases.json

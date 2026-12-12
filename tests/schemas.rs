@@ -78,30 +78,115 @@ fn future_schema_is_reported_not_validated() {
     assert!(errs[0].contains("newer than this reader"), "{errs:?}");
 }
 
-/// Where Planloop keeps its schemas on this box, and the files we copy verbatim.
-/// To follow a Planloop rename: re-copy the files into schemas/contract/, update this list,
-/// and update `$ref`s to Planloop's common schema in our own schemas if its `$id` changed.
-const PLANLOOP_SCHEMAS: &str = "/workspace/planloop/contract/schemas";
-const PLANLOOP_COPIES: [&str; 2] = ["common.schema.json", "plan.schema.json"];
+/// Vendored copies of Planloop's contract files: (path under Planloop's contract dir, path in this repo).
+const PLANLOOP_COPIES: [(&str, &str); 3] = [
+    (
+        "schemas/common.schema.json",
+        "schemas/contract/common.schema.json",
+    ),
+    (
+        "schemas/plan.schema.json",
+        "schemas/contract/plan.schema.json",
+    ),
+    ("fixtures/secrets/cases.json", "fixtures/secrets/cases.json"),
+];
 
-/// The copied Planloop schemas must stay byte-identical to the originals (when Planloop's repo is on this box).
-#[test]
-fn copied_planloop_schemas_match_originals() {
-    let base = Path::new(PLANLOOP_SCHEMAS);
-    if !base.exists() {
-        eprintln!("planloop repo not present, skipping");
-        return;
-    }
-    for f in PLANLOOP_COPIES {
-        let src = base.join(f);
+/// Pinned sha256 of the vendored copies, with the Planloop commit they came from.
+const UPSTREAM_MANIFEST: &str = "schemas/contract/UPSTREAM.sha256";
+
+/// Planloop's contract directory, if it is available here:
+/// 1. `$PLANLOOP_CONTRACT_DIR`, when set (must be a directory, otherwise the test fails);
+/// 2. otherwise a sibling checkout, `../planloop/contract` next to this crate;
+/// 3. otherwise `None`, and the upstream tests skip.
+fn planloop_contract_dir() -> Option<std::path::PathBuf> {
+    if let Some(dir) = std::env::var_os("PLANLOOP_CONTRACT_DIR") {
+        let p = std::path::PathBuf::from(dir);
         assert!(
-            src.exists(),
-            "{f} is missing from {PLANLOOP_SCHEMAS}; did Planloop rename it?"
+            p.is_dir(),
+            "PLANLOOP_CONTRACT_DIR is set to {}, which is not a directory",
+            p.display()
         );
-        let a = fs::read_to_string(&src).unwrap();
-        let b = fs::read_to_string(Path::new("schemas/contract").join(f))
-            .unwrap_or_else(|_| panic!("schemas/contract/{f} missing"));
-        assert_eq!(a, b, "{f} drifted from Planloop's copy; re-copy it");
+        return Some(p);
+    }
+    let sibling = Path::new(env!("CARGO_MANIFEST_DIR")).join("../planloop/contract");
+    sibling.is_dir().then_some(sibling)
+}
+
+fn skip_without_planloop(test: &str) {
+    eprintln!(
+        "skipping {test}: no Planloop contract dir. Set PLANLOOP_CONTRACT_DIR, or check out planloop next to this repo (../planloop/contract)."
+    );
+}
+
+/// The vendored Planloop files must stay byte-identical to the originals, when a Planloop checkout is available.
+#[test]
+fn copied_planloop_files_match_originals() {
+    let Some(base) = planloop_contract_dir() else {
+        skip_without_planloop("copied_planloop_files_match_originals");
+        return;
+    };
+    for (upstream, vendored) in PLANLOOP_COPIES {
+        let src = base.join(upstream);
+        assert!(
+            src.is_file(),
+            "{} is missing; is {} Planloop's contract dir?",
+            src.display(),
+            base.display()
+        );
+        let a = fs::read(&src).unwrap();
+        let b = fs::read(vendored).unwrap_or_else(|_| panic!("{vendored} missing"));
+        assert_eq!(
+            a,
+            b,
+            "{vendored} drifted from Planloop's {upstream} ({}); re-copy it and update {UPSTREAM_MANIFEST}",
+            base.display()
+        );
+    }
+}
+
+/// Always runs, including in CI: the vendored copies must match the sha256 values pinned in
+/// `schemas/contract/UPSTREAM.sha256`, so a copy cannot change without the manifest being updated.
+#[test]
+fn vendored_contract_files_match_pinned_hashes() {
+    let manifest = fs::read_to_string(UPSTREAM_MANIFEST)
+        .unwrap_or_else(|e| panic!("{UPSTREAM_MANIFEST}: {e}"));
+    let mut pinned = std::collections::BTreeMap::new();
+    for (n, line) in manifest.lines().enumerate() {
+        let line = line.trim();
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        let (hash, path) = line.split_once(char::is_whitespace).unwrap_or_else(|| {
+            panic!("{UPSTREAM_MANIFEST}:{}: expected '<sha256>  <path>'", n + 1)
+        });
+        assert!(
+            hash.len() == 64
+                && hash
+                    .bytes()
+                    .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase()),
+            "{UPSTREAM_MANIFEST}:{}: {hash:?} is not a lowercase sha256",
+            n + 1
+        );
+        let path = path.trim().to_string();
+        assert!(
+            pinned.insert(path.clone(), hash.to_string()).is_none(),
+            "{UPSTREAM_MANIFEST}: {path} is listed twice"
+        );
+    }
+    let expected: std::collections::BTreeSet<&str> =
+        PLANLOOP_COPIES.iter().map(|(_, v)| *v).collect();
+    let listed: std::collections::BTreeSet<&str> = pinned.keys().map(String::as_str).collect();
+    assert_eq!(
+        listed, expected,
+        "{UPSTREAM_MANIFEST} must list exactly the vendored copies"
+    );
+    for (path, want) in &pinned {
+        let bytes = fs::read(path).unwrap_or_else(|e| panic!("{path}: {e}"));
+        let got = musterbook::atomic::hash_bytes(&bytes);
+        assert_eq!(
+            &got, want,
+            "{path} does not match {UPSTREAM_MANIFEST}; if the change is an intentional re-copy from Planloop, update the hash and the planloop commit there"
+        );
     }
 }
 
@@ -136,11 +221,12 @@ fn own_schema_ids_are_neutral() {
 /// (as a parse error, a missing front matter or a schema error).
 #[test]
 fn planloop_plan_fixtures_conform() {
-    let base = Path::new("/workspace/planloop/contract/fixtures/plan");
-    if !base.exists() {
-        eprintln!("planloop fixtures not present, skipping");
+    let Some(contract) = planloop_contract_dir() else {
+        skip_without_planloop("planloop_plan_fixtures_conform");
         return;
-    }
+    };
+    let base = contract.join("fixtures/plan");
+    assert!(base.is_dir(), "{} is missing", base.display());
     for e in walk(base.join("valid").to_str().unwrap()) {
         let fm = fm_of(&e).unwrap_or_else(|er| panic!("{e:?}: {er}"));
         let errs = schema::validate(DocType::Plan, &fm);
