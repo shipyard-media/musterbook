@@ -10,7 +10,7 @@ Tags used below: **[contract]** stated by the page/brief/planloop schemas; **[pr
 
 ## 2. Language
 
-Rust, edition 2021, single crate `musterbook` (lib + bin), Apache-2.0. [contract] The page recommends Rust for planloopd/tided and Apache-2.0 for libraries/daemons; planloop's workspace is Rust and uses `rusqlite` (bundled) and `jsonschema`. Same crates here, so a later shared contract crate costs nothing. Also `dirs` (platform cache directory) and `toml` (`.musterbook.toml`). Deps: rusqlite (bundled SQLite with FTS5), serde/serde_json/serde_yaml_ng, jsonschema (no default features, no network), notify (FSEvents on macOS, inotify on Linux), sha2, regex, ulid, chrono, clap, libc (flock).
+Rust, edition 2021, single crate `musterbook` (lib + bin), Apache-2.0. [contract] The page recommends Rust for planloopd/tided and Apache-2.0 for libraries/daemons; planloop's workspace is Rust and uses `rusqlite` (bundled) and `jsonschema`. Same crates here, so a later shared contract crate costs nothing. Also `dirs` (platform cache directory) and `toml` (`.musterbook.toml`). Deps: rusqlite (bundled SQLite with FTS5), serde/serde_json/serde_yaml_ng, jsonschema (no default features, no network), notify (FSEvents on macOS, inotify on Linux), sha2, regex, ulid, time, clap, libc (flock).
 
 ## 3. Layout: content root and cache
 
