@@ -36,8 +36,7 @@ From source (Rust 1.91 or newer):
 
 ```sh
 git clone https://github.com/shipyard-media/musterbook && cd musterbook
-cargo build --release
-install -m 755 target/release/musterbook /usr/local/bin/   # or add target/release to PATH
+cargo install --path .   # builds in release mode and installs musterbook into ~/.cargo/bin
 ```
 
 Or, once releases are published, download the archive for your platform (macOS Apple silicon or Intel, Linux x86_64 or arm64) from the [releases page](https://github.com/shipyard-media/musterbook/releases) and put `musterbook` on your `PATH`. A Homebrew formula is drafted in [packaging/homebrew/musterbook.rb](packaging/homebrew/musterbook.rb) but not published yet.

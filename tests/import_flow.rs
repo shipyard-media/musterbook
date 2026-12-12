@@ -128,12 +128,12 @@ fn preview_classifies_new_duplicate_near_conflict_and_refused() {
     // the secret never reaches the staged plan
     let raw = std::fs::read_to_string(staged.join(format!("{}.json", plan.id))).unwrap();
     assert!(
-        !raw.contains("Zk93mQpX71vLs0TnB4yWc8Rd") && !raw.contains("staging token"),
+        !raw.contains("k7m2q9x4zpk7m2q9x4zp") && !raw.contains("staging token"),
         "plan must not hold refused text"
     );
     let text = import::render_text(&plan, false);
     assert!(
-        !text.contains("Zk93m")
+        !text.contains("k7m2q")
             && text.contains("REFUSED")
             && text.contains("DUPLICATE")
             && text.contains("NEAR-DUP")
@@ -219,7 +219,7 @@ fn apply_writes_only_new_with_source_timestamps_and_valid_front_matter() {
     // the refused text is nowhere in the store
     for p in all_files(&s.root) {
         assert!(
-            !std::fs::read_to_string(&p).unwrap().contains("Zk93mQpX71"),
+            !std::fs::read_to_string(&p).unwrap().contains("k7m2q9x4zp"),
             "{p:?}"
         );
     }

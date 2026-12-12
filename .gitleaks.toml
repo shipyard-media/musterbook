@@ -1,0 +1,14 @@
+# Default gitleaks rules. Musterbook keeps no keys anywhere in the repo: any real key belongs
+# only in GitHub Actions secrets. Test fixtures that need key-shaped text build it at test
+# time from parts, or use low-entropy dummy values.
+[extend]
+useDefault = true
+
+# fixtures/secrets/cases.json is vendored byte-for-byte from the planloop contract (its hash is
+# pinned in schemas/contract/UPSTREAM.sha256). It holds one synthetic value, which is not a
+# credential, so the exact value in that exact file is allowed. Nothing else is.
+[[allowlists]]
+description = "Synthetic tripwire test value in the vendored shared fixture"
+condition = "AND"
+paths = ['''fixtures/secrets/cases\.json''']
+regexes = ['''a8Fk29xQzLm4Rt7Vb3Nc''']

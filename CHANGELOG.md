@@ -6,20 +6,21 @@ All notable changes to Musterbook are recorded here. The format follows
 
 ## [Unreleased]
 
-### Changed
+### Added
 
-- Formerly Almanac.
+- Secret scanning in CI (gitleaks, over full history), dependency license and advisory checks
+  (cargo-deny), and a pre-commit config.
+
+## [0.1.0] - Unreleased
+
+First release (not yet tagged or published).
+
+### Added
 
 - Secret tripwire allows the exact tokens `exeat-egress-anthropic-placeholder`,
   `exeat-egress-openai-placeholder` and `exeat-egress-xai-placeholder`. A longer
   token, or a real key on the same line, is still refused. `exeat-placeholder-*`
   stays allowed.
-
-## [0.1.0] - 2026-12-11
-
-First release.
-
-### Added
 
 - Markdown store for memory, skills and routines under `~/Musterbook` (`MUSTERBOOK_HOME` or `--root`
   override it), with flat front matter and JSON Schema validation.

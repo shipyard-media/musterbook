@@ -222,7 +222,7 @@ fn mcp_import_preview_is_read_only_and_apply_is_not_exposed() {
     assert_eq!(v["counts"]["NEW"], 4);
     assert_eq!(v["counts"]["REFUSED"], 1);
     let text = r[2]["result"]["content"][0]["text"].as_str().unwrap();
-    assert!(!text.contains("Zk93mQpX71"), "no secret text over MCP");
+    assert!(!text.contains("k7m2q9x4zp"), "no secret text over MCP");
     assert_eq!(
         r[3]["result"]["isError"], false,
         "underscore spelling works"
