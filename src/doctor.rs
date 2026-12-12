@@ -84,7 +84,7 @@ pub fn run(store: &Store, fix: bool) -> Result<Vec<Finding>> {
         let p = doc::parse(&text);
         let corpus = doc::corpus_of(rel);
         let ty = DocType::from_corpus(corpus).unwrap();
-        let strict = ty != DocType::Plan; // plans belong to Skipper: problems are warnings
+        let strict = ty != DocType::Plan; // plans belong to Planloop: problems are warnings
         let sev = if strict { "error" } else { "warn" };
 
         if let Some(e) = &p.error {

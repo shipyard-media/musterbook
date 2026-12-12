@@ -4,7 +4,7 @@ Status: milestones 1-3 built and tested on Linux (Dec 11, 2026). Not published. 
 
 ## 1. Contract: where it comes from
 
-There is no CONTRACT.md or `stack-contract` repo yet. The contract is the Grok Bot page *Mac-first open-source agent stack: architecture and interop contract* (Draft v0.1, canvas `af14bce9-5d2d-48bd-af48-35fd274c69aa`, Dec 11 2026) plus its Musterbook brief, as corrected by the parent (Hashmark ships live file watching and `hashmark file.md` only: **no URL scheme, no `hashmark mcp`**). Skipper's schemas at `/workspace/skipper/contract/schemas/` (JSON Schema 2020-12, `urn:skipper:schema:1:*`) and `SPEC.md` §11 are the machine-readable half. Musterbook depends only on plain Markdown, atomic writes and file watching. `doctor` uses our own schema validation.
+There is no CONTRACT.md or `stack-contract` repo yet. The contract is the Grok Bot page *Mac-first open-source agent stack: architecture and interop contract* (Draft v0.1, canvas `af14bce9-5d2d-48bd-af48-35fd274c69aa`, Dec 11 2026) plus its Musterbook brief, as corrected by the parent (Hashmark ships live file watching and `hashmark file.md` only: **no URL scheme, no `hashmark mcp`**). Planloop's schemas at `/workspace/planloop/contract/schemas/` (JSON Schema 2020-12, `urn:planloop:schema:1:*`) and `SPEC.md` §11 are the machine-readable half. Musterbook depends only on plain Markdown, atomic writes and file watching. `doctor` uses our own schema validation.
 
 Tags used below: **[contract]** stated by the page/brief/Skipper schemas; **[proposed]** ours, needs a yes from Skipper or the maintainer.
 

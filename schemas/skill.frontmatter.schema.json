@@ -11,7 +11,7 @@
   ],
   "properties": {
     "schema": {
-      "$ref": "urn:skipper:schema:1:common#/$defs/schemaVersion"
+      "$ref": "urn:planloop:schema:1:common#/$defs/schemaVersion"
     },
     "name": {
       "$ref": "urn:musterbook:schema:1:musterbook-common#/$defs/kebabName",
@@ -52,7 +52,7 @@
       "$ref": "urn:musterbook:schema:1:musterbook-common#/$defs/tags"
     },
     "updated": {
-      "$ref": "urn:skipper:schema:1:common#/$defs/timestamp"
+      "$ref": "urn:planloop:schema:1:common#/$defs/timestamp"
     },
     "source": {
       "$ref": "urn:musterbook:schema:1:musterbook-common#/$defs/source"

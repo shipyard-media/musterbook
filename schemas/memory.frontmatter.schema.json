@@ -15,10 +15,10 @@
   ],
   "properties": {
     "schema": {
-      "$ref": "urn:skipper:schema:1:common#/$defs/schemaVersion"
+      "$ref": "urn:planloop:schema:1:common#/$defs/schemaVersion"
     },
     "id": {
-      "$ref": "urn:skipper:schema:1:common#/$defs/memId",
+      "$ref": "urn:planloop:schema:1:common#/$defs/memId",
       "description": "Stable identity; survives rename. Musterbook generates mem_ + 26-char ULID."
     },
     "kind": {
@@ -39,10 +39,10 @@
       "maxLength": 200
     },
     "created": {
-      "$ref": "urn:skipper:schema:1:common#/$defs/timestamp"
+      "$ref": "urn:planloop:schema:1:common#/$defs/timestamp"
     },
     "updated": {
-      "$ref": "urn:skipper:schema:1:common#/$defs/timestamp",
+      "$ref": "urn:planloop:schema:1:common#/$defs/timestamp",
       "description": "Time of the last Musterbook (agent, MCP or CLI) write. Human edits in Hashmark do not change it; use the file mtime for those."
     },
     "source": {
@@ -78,7 +78,7 @@
       "description": "PROPOSED. Memory ids, or paths relative to memory/, that this note relates to."
     },
     "supersedes": {
-      "$ref": "urn:skipper:schema:1:common#/$defs/memId"
+      "$ref": "urn:planloop:schema:1:common#/$defs/memId"
     },
     "last_source": {
       "$ref": "urn:musterbook:schema:1:musterbook-common#/$defs/source",

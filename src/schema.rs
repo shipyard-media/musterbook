@@ -8,7 +8,7 @@ pub const MUSTERBOOK_COMMON: &str = include_str!("../schemas/musterbook-common.s
 pub const MEMORY: &str = include_str!("../schemas/memory.frontmatter.schema.json");
 pub const SKILL: &str = include_str!("../schemas/skill.frontmatter.schema.json");
 pub const ROUTINE: &str = include_str!("../schemas/routine.frontmatter.schema.json");
-/// Skipper's schema, copied verbatim. Skipper owns plans; we only validate (as warnings).
+/// Planloop's schema, copied verbatim. Planloop owns plans; we only validate (as warnings).
 pub const PLAN: &str = include_str!("../schemas/contract/plan.schema.json");
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -39,8 +39,8 @@ impl DocType {
     }
 }
 
-/// `$id` of an embedded schema, read from the file itself. Skipper's verbatim copies keep
-/// whatever id Skipper gives them, so re-copying a renamed schema needs no code change here.
+/// `$id` of an embedded schema, read from the file itself. Planloop's verbatim copies keep
+/// whatever id Planloop gives them, so re-copying a renamed schema needs no code change here.
 fn schema_id(text: &str) -> String {
     let v: Value = serde_json::from_str(text).expect("schema json");
     v.get("$id")
