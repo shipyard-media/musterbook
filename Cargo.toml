@@ -9,6 +9,17 @@ readme = "README.md"
 keywords = ["mcp", "markdown", "memory", "agents", "skills"]
 categories = ["command-line-utilities", "development-tools"]
 rust-version = "1.91"
+exclude = [
+    "/.github/",
+    "/apps/",
+    "/docs/images/",
+    "/packaging/",
+    "/screenshots/",
+    "/.gitleaks.toml",
+    "/.gitleaksignore",
+    "/.pre-commit-config.yaml",
+    "/deny.toml",
+]
 
 [lib]
 name = "musterbook"
