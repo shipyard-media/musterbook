@@ -167,8 +167,8 @@ fn candidate(
         return Err("deleted in the source".into());
     }
     if let Some(exp) = ts(rec, &["expiration_date", "expires_at"]) {
-        if let Ok(d) = chrono::DateTime::parse_from_rfc3339(&exp) {
-            if d < chrono::Utc::now() {
+        if let Some(d) = crate::ts::parse_rfc3339(&exp) {
+            if crate::ts::is_past(d) {
                 return Err(format!("expired ({exp})"));
             }
         }

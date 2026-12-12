@@ -6,6 +6,11 @@ All notable changes to Musterbook are recorded here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- Timestamps now use the `time` crate instead of `chrono`. The on-disk format is unchanged:
+  RFC 3339 with whole seconds, local time with a numeric offset.
+
 ### Added
 
 - Secret scanning in CI (gitleaks, over full history), dependency license and advisory checks

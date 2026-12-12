@@ -381,12 +381,9 @@ pub struct ApplyReport {
 }
 
 fn clamp_updated(created: &str, updated: &str) -> String {
-    use chrono::DateTime;
-    match (
-        DateTime::parse_from_rfc3339(created),
-        DateTime::parse_from_rfc3339(updated),
-    ) {
-        (Ok(c), Ok(u)) if u < c => created.to_string(),
+    use crate::ts::parse_rfc3339;
+    match (parse_rfc3339(created), parse_rfc3339(updated)) {
+        (Some(c), Some(u)) if u < c => created.to_string(),
         _ => updated.to_string(),
     }
 }

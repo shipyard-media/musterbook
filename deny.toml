@@ -24,7 +24,6 @@ exceptions = [
 version = 2
 ignore = [
     { id = "RUSTSEC-2026-0459", reason = "SQLite CVE affects processes that open untrusted database files. Musterbook only opens its own rebuildable index in the user cache folder. Revisit when rusqlite ships a fixed libsqlite3-sys." },
-    { id = "RUSTSEC-2026-0543", reason = "chrono is flagged unmaintained, with no known vulnerability. Used for timestamps only. Revisit a move to jiff or time." },
 ]
 
 [bans]

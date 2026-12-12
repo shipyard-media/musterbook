@@ -14,6 +14,7 @@ pub mod schema;
 pub mod skillinstall;
 pub mod store;
 pub mod sync;
+pub mod ts;
 pub mod watch;
 
 pub use error::{Error, Result};

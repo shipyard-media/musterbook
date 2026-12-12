@@ -98,9 +98,7 @@ pub fn check_source(s: &str) -> Result<()> {
 }
 
 pub fn now_ts() -> String {
-    chrono::Local::now()
-        .format("%Y-%m-%dT%H:%M:%S%:z")
-        .to_string()
+    crate::ts::now_local_string()
 }
 
 /// Content root: `--root`, else `$MUSTERBOOK_HOME`, else `~/Musterbook`.
@@ -728,11 +726,7 @@ impl Store {
                     let created = fs::metadata(&abs)
                         .ok()
                         .and_then(|m| m.modified().ok())
-                        .map(|t| {
-                            chrono::DateTime::<chrono::Local>::from(t)
-                                .format("%Y-%m-%dT%H:%M:%S%:z")
-                                .to_string()
-                        })
+                        .map(crate::ts::local_string)
                         .unwrap_or_else(|| now.clone());
                     let mut fm = format!(
                         "title: {}\nkind: fact\nsource: {}\ncreated: {created}\n",

@@ -255,57 +255,11 @@ pub fn clean_tags(tags: Vec<String>) -> Vec<String> {
     out
 }
 
-/// Parse a timestamp in the formats real exports use and render RFC 3339 with an offset.
-/// Naive times and bare dates are taken as UTC.
-pub fn norm_ts(s: &str) -> Option<String> {
-    use chrono::{DateTime, NaiveDate, NaiveDateTime, SecondsFormat};
-    let s = s.trim();
-    if s.is_empty() {
-        return None;
-    }
-    if let Ok(d) = DateTime::parse_from_rfc3339(s) {
-        return Some(d.to_rfc3339_opts(SecondsFormat::Secs, true));
-    }
-    for f in [
-        "%Y-%m-%dT%H:%M:%S%.f",
-        "%Y-%m-%d %H:%M:%S%.f",
-        "%Y-%m-%dT%H:%M",
-        "%Y-%m-%d %H:%M",
-    ] {
-        if let Ok(n) = NaiveDateTime::parse_from_str(s, f) {
-            return Some(n.and_utc().to_rfc3339_opts(SecondsFormat::Secs, true));
-        }
-    }
-    if let Ok(d) = NaiveDate::parse_from_str(s, "%Y-%m-%d") {
-        return Some(
-            d.and_hms_opt(0, 0, 0)?
-                .and_utc()
-                .to_rfc3339_opts(SecondsFormat::Secs, true),
-        );
-    }
-    // "2026-01-15T10:30:00+0000" style offsets
-    if let Ok(d) = DateTime::parse_from_str(s, "%Y-%m-%dT%H:%M:%S%.f%z") {
-        return Some(d.to_rfc3339_opts(SecondsFormat::Secs, true));
-    }
-    if let Ok(n) = s.parse::<f64>() {
-        return epoch_ts(n);
-    }
-    None
-}
-
-pub fn epoch_ts(n: f64) -> Option<String> {
-    use chrono::{DateTime, SecondsFormat};
-    let secs = if n > 1e11 { n / 1000.0 } else { n };
-    if !(1e8..4e9).contains(&secs) {
-        return None;
-    }
-    DateTime::from_timestamp(secs as i64, 0).map(|d| d.to_rfc3339_opts(SecondsFormat::Secs, true))
-}
+pub use crate::ts::{epoch_ts, norm_ts};
 
 pub fn mtime_ts(p: &Path) -> Option<String> {
-    use chrono::{DateTime, Local, SecondsFormat};
     let m = std::fs::metadata(p).ok()?.modified().ok()?;
-    Some(DateTime::<Local>::from(m).to_rfc3339_opts(SecondsFormat::Secs, true))
+    Some(crate::ts::local_rfc3339_z(m))
 }
 
 /// Front matter value helpers (front matter parsed by `doc::parse`).
