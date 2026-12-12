@@ -202,7 +202,7 @@ fn extra_roots_index_plans_read_only_from_config_file_and_env() {
         .all(|h| !h.0.starts_with("plans/")));
 
     // extra-root fixture, configured through .musterbook.toml
-    let plans = d.path().join("Skipper").join("plans");
+    let plans = d.path().join("Planloop").join("plans");
     copy_tree(Path::new("fixtures/extra-roots/plans"), &plans);
     let s2 = with_extra_plans(&d, &s.root, &plans);
     assert_eq!(s2.extra.len(), 1);

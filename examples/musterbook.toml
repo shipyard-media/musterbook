@@ -1,6 +1,6 @@
 # ~/Musterbook/.musterbook.toml (optional). Extra read-only folders to index.
-# Example: Skipper's plan folder, indexed as plans/<file>.md. Musterbook never writes there.
+# Example: planloop's plan folder, indexed as plans/<file>.md. Musterbook never writes there.
 [[extra_roots]]
-path = "~/Skipper/plans"
+path = "~/Planloop/plans"
 kind = "plan"
 readonly = true

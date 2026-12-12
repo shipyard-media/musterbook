@@ -3,7 +3,7 @@ schema: 1
 id: plan_01JF8S
 status: done
 conv: conv_01JF8R
-owner: skipper
+owner: planloop
 run: run_8fa3
 title: Tidy the Musterbook fixtures
 created: 2026-12-11T11:50:00-08:00

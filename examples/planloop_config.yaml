@@ -1,0 +1,13 @@
+# planloop config excerpt (optional integration). Musterbook is a first-party host-trust MCP server
+# and uses ~/Musterbook by default, independent of where planloop keeps its own files.
+tools:
+  mcp_servers:
+    musterbook: { command: "musterbook", args: ["mcp"], trust: host }
+
+# To let Musterbook search planloop's plans, add this to ~/Musterbook/.musterbook.toml
+# (planloop's plans folder defaults to ~/Planloop/plans, or $PLANLOOP_HOME/plans):
+#
+#   [[extra_roots]]
+#   path = "~/Planloop/plans"
+#   kind = "plan"
+#   readonly = true

@@ -116,7 +116,7 @@ pub fn root_cache_dir(base: &Path, root: &Path) -> PathBuf {
     base.join(&h[..16])
 }
 
-/// An extra read-only folder to index, e.g. Skipper's plan folder.
+/// An extra read-only folder to index, e.g. planloop's plan folder.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ExtraRoot {
     pub path: PathBuf,
@@ -138,7 +138,7 @@ impl ExtraRoot {
 /// Parse `<root>/.musterbook.toml`:
 /// ```toml
 /// [[extra_roots]]
-/// path = "~/Skipper/plans"
+/// path = "~/Planloop/plans"
 /// kind = "plan"
 /// readonly = true
 /// ```

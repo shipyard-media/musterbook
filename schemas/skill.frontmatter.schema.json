@@ -37,7 +37,7 @@
       },
       "uniqueItems": true,
       "maxItems": 64,
-      "description": "PROPOSED flat form: list of 'server.tool=allow|ask|deny' entries, e.g. [\"mail.send=ask\"]. The per-tool approval the skill asks for. May only tighten the exeat policy, never loosen it. A tool must appear at most once (checked by doctor). Skipper to confirm."
+      "description": "PROPOSED flat form: list of 'server.tool=allow|ask|deny' entries, e.g. [\"mail.send=ask\"]. The per-tool approval the skill asks for. May only tighten the exeat policy, never loosen it. A tool must appear at most once (checked by doctor). planloop to confirm."
     },
     "policy": {
       "type": "string",
