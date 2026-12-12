@@ -14,3 +14,10 @@ your OS, and steps to reproduce. We aim to reply within a few days.
 - The MCP server runs over stdio and is started by your agent client. It has no authentication
   of its own; access is whatever can run the binary as your user.
 - Agents may read memory freely. Writes through MCP follow the approvals your client enforces.
+
+## Dependencies
+
+- Musterbook bundles SQLite through `rusqlite` (`bundled` feature) and only opens its own index in
+  your cache folder. The bundled copy is SQLite 3.54 or newer, which fixes RUSTSEC-2026-0459.
+- CI runs `cargo deny check` (licenses and RustSec advisories) with no ignored advisories, and
+  gitleaks over the full history.

@@ -22,9 +22,9 @@ exceptions = [
 
 [advisories]
 version = 2
-ignore = [
-    { id = "RUSTSEC-2026-0459", reason = "SQLite CVE affects processes that open untrusted database files. Musterbook only opens its own rebuildable index in the user cache folder. Revisit when rusqlite ships a fixed libsqlite3-sys." },
-]
+# No ignores. RUSTSEC-2026-0459 (bundled SQLite before 3.54.0) is fixed by rusqlite 0.44 /
+# libsqlite3-sys 0.41, which bundle SQLite 3.54 or newer.
+ignore = []
 
 [bans]
 multiple-versions = "allow"
