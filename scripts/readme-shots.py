@@ -11,7 +11,9 @@ What it does:
      each capture as a dark macOS-style terminal window with headless Chrome at 2x.
 
 Requirements: Python 3.9+, Google Chrome (or Chromium), ImageMagick (magick).
-JetBrains Mono 2.304 is downloaded once into the user cache and checked by SHA-256.
+First run: downloads JetBrains Mono 2.304 (a zip from github.com/JetBrains/JetBrainsMono)
+and writes it to ~/.cache/musterbook-readme-shots/ ($XDG_CACHE_HOME when set), checked by
+SHA-256. Later runs reuse it. Delete that folder to remove it.
 
 Paths: output is shown relative to the throwaway HOME as "~", so no real home path
 appears. The MCP call passes "repo": "all" so the result does not echo the folder the

@@ -6,23 +6,9 @@ All notable changes to Musterbook are recorded here. The format follows
 
 ## [Unreleased]
 
-### Changed
-
-- README screenshots regenerated from the current `musterbook` binary, replacing images that still
-  showed the old name. `scripts/readme-shots.py` regenerates them.
-- README rewritten: badges, source-only install steps, and a "Works with" section.
-
-- Timestamps now use the `time` crate instead of `chrono`. The on-disk format is unchanged:
-  RFC 3339 with whole seconds, local time with a numeric offset.
-
-### Added
-
-- Secret scanning in CI (gitleaks, over full history), dependency license and advisory checks
-  (cargo-deny), and a pre-commit config.
-
 ## [0.1.0] - Unreleased
 
-First release (not yet tagged or published).
+First release. Not yet tagged or published; the date is set when the v0.1.0 tag is cut.
 
 ### Added
 
@@ -47,6 +33,14 @@ First release (not yet tagged or published).
 - Bundled agent skill and `musterbook skill install` for Claude Code, Codex, Cursor and Grok Build.
 - `musterbook sync`, which keeps one set of rules in sync across Claude Code, Codex, Cursor and
   Grok Build and detects edits made by hand in the managed block.
+- Secret scanning in CI (gitleaks, over full history), dependency license and advisory checks
+  (cargo-deny), and a pre-commit config.
+- `scripts/readme-shots.py`, which regenerates the README screenshots from the real binary.
+
+### Security
+
+- Bundled SQLite comes from `rusqlite` 0.44 (`libsqlite3-sys` 0.41, SQLite 3.54 or newer), which
+  fixes RUSTSEC-2026-0459 (CVE-2026-119375). cargo-deny runs with no ignored advisories.
 
 [Unreleased]: https://github.com/shipyard-media/musterbook/compare/v0.1.0...HEAD
 [0.1.0]: https://github.com/shipyard-media/musterbook/releases/tag/v0.1.0
