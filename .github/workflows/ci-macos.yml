@@ -1,0 +1,43 @@
+# macOS jobs, split out of ci.yml so they do not run on every push to a pull request.
+# GitHub's hosted macOS pool is small and jobs wait for a runner and get cancelled.
+#   - push to main: always runs.
+#   - pull request: runs only while it carries the ready-to-merge label. The reviewer adds the label
+#     right before merging; the labeled event runs it, and later pushes re-run it while the label stays.
+# The workflow still triggers on every pull request event, so the job-level if (not an on: filter)
+# decides, and the job reports Skipped (counts as passing) when the label is absent.
+name: CI (macOS)
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    types: [opened, reopened, synchronize, labeled]
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+concurrency:
+  group: ci-macos-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  check:
+    name: macos-15
+    # Runs on a push to main, or on a pull request that carries the ready-to-merge label.
+    # A skipped job reports success, so a pull request without the label is not blocked.
+    if: >-
+      github.event_name == 'push' ||
+      contains(github.event.pull_request.labels.*.name, 'ready-to-merge')
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo fmt --all --check
+      - run: cargo clippy --all-targets --locked -- -D warnings
+      - run: cargo test --locked
