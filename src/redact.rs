@@ -168,13 +168,20 @@ fn secrets_in_suffix(suffix: &str) -> Vec<&'static str> {
     let mut kinds = Vec::new();
     for (kind, re) in unanchored_rules() {
         for m in re.find_iter(suffix) {
-            // A bare `sk-` glued inside a word ("task-...") is only a key if it has a digit.
+            // A bare `sk-` glued inside a word ("desk-assessment-...") is only a key if it
+            // has a digit, mixed case, or a long unbroken run.
             let bounded = suffix[..m.start()]
                 .chars()
                 .next_back()
                 .is_none_or(|c| !(c.is_alphanumeric() || c == '_'));
             let digit = m.as_str().chars().any(|c| c.is_ascii_digit());
-            if bounded || digit || *kind != "openai-style-key" {
+            // ...or if it looks random: mixed case, or one long unbroken run of letters.
+            let t = m.as_str();
+            let mixed = t.chars().any(|c| c.is_ascii_uppercase());
+            let long_run = t
+                .split(|c: char| !c.is_ascii_alphanumeric())
+                .any(|r| r.len() >= 20);
+            if bounded || digit || *kind != "openai-style-key" || mixed || long_run {
                 kinds.push(*kind);
                 break;
             }
@@ -381,6 +388,17 @@ mod tests {
             assert!(!scan("body", &format!("exeat-placeholder-a {key}")).is_empty());
             assert!(!scan("body", &key).is_empty());
         }
+    }
+
+    #[test]
+    fn digit_free_openai_key_glued_to_placeholder_is_refused() {
+        let key = ["sk", "-", &"abcdefghijklmnopqrstuvwxyz".repeat(2)[..30]].concat();
+        for join in ["_", ""] {
+            let line = format!("exeat-placeholder-a.b{join}{key}");
+            assert!(!scan("body", &line).is_empty(), "{line}");
+        }
+        let mixed = ["sk", "-", "qXvBnMzLkJhGfDsApQwErTyUiOpZxCv"].concat();
+        assert!(!scan("body", &format!("exeat-placeholder-a.b{mixed}")).is_empty());
     }
 
     #[test]
