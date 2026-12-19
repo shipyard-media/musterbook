@@ -1448,3 +1448,81 @@ fn skill_overwrite_refuses_unparseable_existing_front_matter() {
     assert!(matches!(e, Error::Invalid(_)), "{e}");
     assert_eq!(fs::read_to_string(&p).unwrap(), orig);
 }
+
+fn joined_keys() -> Vec<(&'static str, String)> {
+    vec![
+        ("aws", ["AK", "IA", "ABCDEFGHIJKLMNOP"].concat()),
+        ("slack", ["xox", "b-", "1234567890-abcdefghij"].concat()),
+        (
+            "anthropic",
+            ["sk-", "ant-", "api03abcdefghijklmnop"].concat(),
+        ),
+        (
+            "openai-proj",
+            ["sk-", "proj-", "abcdefghijklmnopqrstuvwx12"].concat(),
+        ),
+        ("openai", ["sk-", "abcdefghijklmnopqrstuvwx12"].concat()),
+        ("xai", ["xai", "-", &"a1B2c3D4".repeat(5)].concat()),
+        ("github", ["gh", "p_", &"a1B2c3D4e5".repeat(4)].concat()),
+    ]
+}
+
+#[test]
+fn skill_and_memory_placeholder_joined_to_a_key_is_refused() {
+    let (d, s) = store();
+    let mut n = 0;
+    for (kname, key) in joined_keys() {
+        for join in [".", "-", ""] {
+            let bad = format!("exeat-placeholder-a.b{join}{key}");
+            n += 1;
+            let base = |label: &str| SkillWriteReq {
+                name: format!("j{n}{label}"),
+                description: Some("d".into()),
+                body: "x".into(),
+                source: "cli".into(),
+                ..Default::default()
+            };
+            let mut cases: Vec<SkillWriteReq> = Vec::new();
+            let mut r = base("body");
+            r.body = format!("key {bad}");
+            cases.push(r);
+            let mut r = base("bearer");
+            r.body = format!("Bearer {bad}");
+            cases.push(r);
+            let mut r = base("tools");
+            r.tools = vec![bad.clone()];
+            cases.push(r);
+            let mut r = base("policy");
+            r.policy = Some(bad.clone());
+            cases.push(r);
+            let mut r = base("custom");
+            r.body = format!("---\nname: j{n}custom\ndescription: d\n{bad}: 1\n---\nx\n");
+            cases.push(r);
+            for r in cases {
+                let name = r.name.clone();
+                let e = s.write_skill(&r).unwrap_err();
+                assert!(matches!(e, Error::Secret(_)), "{kname} {name}: {e}");
+                assert!(!d.path().join("skills").join(&name).exists(), "{name}");
+            }
+            let e = s
+                .write_memory(&WriteReq {
+                    title: format!("m{n}"),
+                    body: format!("k {bad}"),
+                    source: "cli".into(),
+                    ..Default::default()
+                })
+                .unwrap_err();
+            assert!(matches!(e, Error::Secret(_)), "{kname} memory: {e}");
+        }
+    }
+    // genuine placeholders are still accepted
+    let mut r = SkillWriteReq {
+        name: "okph".into(),
+        description: Some("d".into()),
+        body: "Bearer exeat-placeholder-anthropic-0001".into(),
+        source: "cli".into(),
+        ..Default::default()
+    };
+    r.tools = vec!["exeat-placeholder-a.b".into()];
+    s.write_skill(&r).unwrap();
+}

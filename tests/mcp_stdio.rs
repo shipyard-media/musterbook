@@ -591,3 +591,57 @@ fn skills_write_placeholder_beside_token_is_refused_over_stdio() {
     );
     assert!(!err, "{w}");
 }
+
+#[test]
+fn placeholder_joined_to_a_key_is_refused_over_stdio() {
+    let (_d, s) = store();
+    let mut c = Client::spawn(&s.root, &[]);
+    c.init("2025-06-18");
+    let keys = [
+        ["AK", "IA", "ABCDEFGHIJKLMNOP"].concat(),
+        ["xox", "b-", "1234567890-abcdefghij"].concat(),
+        ["sk-", "ant-", "api03abcdefghijklmnop"].concat(),
+        ["sk-", "proj-", "abcdefghijklmnopqrstuvwx12"].concat(),
+        ["sk-", "abcdefghijklmnopqrstuvwx12"].concat(),
+        ["xai", "-", &"a1B2c3D4".repeat(5)].concat(),
+        ["gh", "p_", &"a1B2c3D4e5".repeat(4)].concat(),
+    ];
+    let mut n = 0;
+    for key in &keys {
+        for join in [".", "-", ""] {
+            let bad = format!("exeat-placeholder-a.b{join}{key}");
+            n += 1;
+            let cases = [
+                (format!("b{n}"), json!({"body": format!("key {bad}")})),
+                (format!("r{n}"), json!({"body": format!("Bearer {bad}")})),
+                (format!("t{n}"), json!({"tools": [bad.clone()]})),
+                (format!("p{n}"), json!({"policy": bad.clone()})),
+                (
+                    format!("c{n}"),
+                    json!({"body": format!("---\nname: c{n}\ndescription: d\n{bad}: 1\n---\nx\n")}),
+                ),
+            ];
+            for (name, extra) in cases {
+                let mut args = json!({"name":name,"description":"d","body":"x"});
+                for (k, v) in extra.as_object().unwrap() {
+                    args[k] = v.clone();
+                }
+                let (err, e) = c.tool("skills.write", args);
+                assert!(err, "{name}");
+                assert_eq!(e["error"], "secret_refused", "{name}: {e}");
+                assert!(!s.root.join("skills").join(&name).exists(), "{name}");
+            }
+            let (err, e) = c.tool(
+                "memory.write",
+                json!({"title": format!("m{n}"), "body": format!("k {bad}")}),
+            );
+            assert!(err);
+            assert_eq!(e["error"], "secret_refused", "memory {n}: {e}");
+        }
+    }
+    let (err, w) = c.tool(
+        "skills.write",
+        json!({"name":"okb","description":"d","body":"Bearer exeat-placeholder-anthropic-0001","tools":["exeat-placeholder-a.b"]}),
+    );
+    assert!(!err, "{w}");
+}

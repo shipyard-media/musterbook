@@ -28,42 +28,46 @@ struct Rule {
 fn rules() -> &'static Vec<Rule> {
     static R: OnceLock<Vec<Rule>> = OnceLock::new();
     R.get_or_init(|| {
-        let defs: &[(&str, &str)] = &[
-            (
-                "private-key-block",
-                r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY( BLOCK)?-----",
-            ),
-            ("aws-access-key-id", r"\b(AKIA|ASIA)[0-9A-Z]{16}\b"),
-            ("anthropic-key", r"\bsk-ant-[A-Za-z0-9_-]{16,}"),
-            (
-                "openai-style-key",
-                r"\bsk-(proj-|live-|svcacct-)?[A-Za-z0-9_-]{24,}",
-            ),
-            (
-                "github-token",
-                r"\b(gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,})",
-            ),
-            ("slack-token", r"\bxox[abprs]-[A-Za-z0-9-]{10,}"),
-            ("google-api-key", r"\bAIza[0-9A-Za-z_-]{35}"),
-            ("stripe-key", r"\b[rs]k_(live|test)_[0-9A-Za-z]{16,}"),
-            ("xai-key", r"\bxai-[A-Za-z0-9]{32,}"),
-            (
-                "jwt",
-                r"\beyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}",
-            ),
-            ("bearer-token", r"(?i)\bbearer\s+[A-Za-z0-9._~+/=-]{24,}"),
-            (
-                "url-credentials",
-                r"(?i)\b[a-z][a-z0-9+.-]*://[^\s/:@]+:[^\s/@]{4,}@",
-            ),
-        ];
-        defs.iter()
+        rule_defs()
+            .iter()
             .map(|(kind, p)| Rule {
                 kind,
                 re: Regex::new(p).expect("valid secret regex"),
             })
             .collect()
     })
+}
+
+fn rule_defs() -> &'static [(&'static str, &'static str)] {
+    &[
+        (
+            "private-key-block",
+            r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY( BLOCK)?-----",
+        ),
+        ("aws-access-key-id", r"\b(AKIA|ASIA)[0-9A-Z]{16}\b"),
+        ("anthropic-key", r"\bsk-ant-[A-Za-z0-9_-]{16,}"),
+        (
+            "openai-style-key",
+            r"\bsk-(proj-|live-|svcacct-)?[A-Za-z0-9_-]{24,}",
+        ),
+        (
+            "github-token",
+            r"\b(gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,})",
+        ),
+        ("slack-token", r"\bxox[abprs]-[A-Za-z0-9-]{10,}"),
+        ("google-api-key", r"\bAIza[0-9A-Za-z_-]{35}"),
+        ("stripe-key", r"\b[rs]k_(live|test)_[0-9A-Za-z]{16,}"),
+        ("xai-key", r"\bxai-[A-Za-z0-9]{32,}"),
+        (
+            "jwt",
+            r"\beyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}",
+        ),
+        ("bearer-token", r"(?i)\bbearer\s+[A-Za-z0-9._~+/=-]{24,}"),
+        (
+            "url-credentials",
+            r"(?i)\b[a-z][a-z0-9+.-]*://[^\s/:@]+:[^\s/@]{4,}@",
+        ),
+    ]
 }
 
 fn op_ref_re() -> &'static Regex {
@@ -131,16 +135,77 @@ fn legacy_placeholder_re() -> &'static Regex {
     })
 }
 
+/// Key rules re-compiled without the leading `\b`, for text glued to a placeholder
+/// (`exeat-placeholder-a.bAKIA...`, `exeat-placeholder-a_ghp_...`) where no word boundary
+/// exists before the key.
+fn unanchored_rules() -> &'static Vec<(&'static str, Regex)> {
+    static R: OnceLock<Vec<(&'static str, Regex)>> = OnceLock::new();
+    R.get_or_init(|| {
+        const KEY_KINDS: &[&str] = &[
+            "aws-access-key-id",
+            "anthropic-key",
+            "openai-style-key",
+            "github-token",
+            "slack-token",
+            "google-api-key",
+            "stripe-key",
+            "xai-key",
+            "jwt",
+        ];
+        rule_defs()
+            .iter()
+            .filter(|(k, _)| KEY_KINDS.contains(k))
+            .map(|(k, p)| {
+                let p = p.strip_prefix(r"\b").unwrap_or(p);
+                (*k, Regex::new(p).expect("valid unanchored regex"))
+            })
+            .collect()
+    })
+}
+
+/// Secret kinds found anywhere in a placeholder's suffix, word boundary or not.
+fn secrets_in_suffix(suffix: &str) -> Vec<&'static str> {
+    let mut kinds = Vec::new();
+    for (kind, re) in unanchored_rules() {
+        for m in re.find_iter(suffix) {
+            // A bare `sk-` glued inside a word ("task-...") is only a key if it has a digit.
+            let bounded = suffix[..m.start()]
+                .chars()
+                .next_back()
+                .is_none_or(|c| !(c.is_alphanumeric() || c == '_'));
+            let digit = m.as_str().chars().any(|c| c.is_ascii_digit());
+            if bounded || digit || *kind != "openai-style-key" {
+                kinds.push(*kind);
+                break;
+            }
+        }
+    }
+    kinds
+}
+
 /// Blank `exeat-placeholder-*` tokens only, so the rest of the line is still scanned. A match
-/// is left alone (and so scanned) when glued to a word character on either side, e.g.
-/// `exeat-placeholder-x_<key>` or `Xexeat-placeholder-x`.
-fn blank_legacy_placeholders(line: &str) -> Cow<'_, str> {
-    if !line.contains("exeat-placeholder-") {
-        return Cow::Borrowed(line);
+/// is left alone when glued to a word character on either side. A match whose own text, or
+/// the run of token characters glued after it, contains a key is never blanked and its kinds
+/// are returned as findings, even when no word boundary precedes the key.
+fn blank_legacy_placeholders(line: &str) -> (Cow<'_, str>, Vec<&'static str>) {
+    const PREFIX: &str = "exeat-placeholder-";
+    if !line.contains(PREFIX) {
+        return (Cow::Borrowed(line), Vec::new());
     }
     let mut out = String::with_capacity(line.len());
     let mut last = 0;
+    let mut kinds: Vec<&'static str> = Vec::new();
     for m in legacy_placeholder_re().find_iter(line) {
+        let ext_len: usize = line[m.end()..]
+            .chars()
+            .take_while(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '.' | '-'))
+            .map(char::len_utf8)
+            .sum();
+        let found = secrets_in_suffix(&line[m.start() + PREFIX.len()..m.end() + ext_len]);
+        if !found.is_empty() {
+            kinds.extend(found);
+            continue;
+        }
         let before = line[..m.start()].chars().next_back();
         let after = line[m.end()..].chars().next();
         let word = |c: Option<char>| c.is_some_and(|c| c.is_alphanumeric() || c == '_');
@@ -152,7 +217,7 @@ fn blank_legacy_placeholders(line: &str) -> Cow<'_, str> {
         last = m.end();
     }
     out.push_str(&line[last..]);
-    Cow::Owned(out)
+    (Cow::Owned(out), kinds)
 }
 
 fn blank_token(out: &mut String, token: &str) -> bool {
@@ -191,8 +256,16 @@ pub fn scan(field: &str, text: &str) -> Vec<SecretFinding> {
         // same line, or a longer token that merely contains one, is still refused.
         let without_placeholders = blank_egress_placeholders(&without_op);
         // The older exeat-placeholder-* form is blanked the same way, token only.
-        let without_placeholders = blank_legacy_placeholders(&without_placeholders).into_owned();
+        let (without_placeholders, glued) = blank_legacy_placeholders(&without_placeholders);
+        let without_placeholders = without_placeholders.into_owned();
         let line: &str = &without_placeholders;
+        for kind in glued {
+            out.push(SecretFinding {
+                kind,
+                field: field.to_string(),
+                line: ln,
+            });
+        }
         for r in rules() {
             if r.re.is_match(line) {
                 out.push(SecretFinding {
@@ -261,6 +334,78 @@ mod tests {
             format!("notes: \"{ph} {tok}\""),
         ] {
             assert!(!scan("body", &line).is_empty(), "{line}");
+        }
+    }
+
+    /// Real-looking keys built from parts so no key literal is stored.
+    fn sample_keys() -> Vec<(&'static str, String)> {
+        vec![
+            ("aws", ["AK", "IA", "ABCDEFGHIJKLMNOP"].concat()),
+            ("aws-asia", ["AS", "IA", "ABCDEFGHIJKLMNOP"].concat()),
+            ("slack", ["xox", "b-", "1234567890-abcdefghij"].concat()),
+            (
+                "anthropic",
+                ["sk-", "ant-", "api03abcdefghijklmnop"].concat(),
+            ),
+            (
+                "openai-proj",
+                ["sk-", "proj-", "abcdefghijklmnopqrstuvwx12"].concat(),
+            ),
+            ("openai", ["sk-", "abcdefghijklmnopqrstuvwx12"].concat()),
+            ("xai", ["xai", "-", &"a1B2c3D4".repeat(5)].concat()),
+            ("github", ["gh", "p_", &"a1B2c3D4e5".repeat(4)].concat()),
+            (
+                "google",
+                ["AI", "za", &"a1B2c3D4e5".repeat(4)[..35]].concat(),
+            ),
+        ]
+    }
+
+    #[test]
+    fn legacy_placeholder_joined_to_a_key_is_refused() {
+        for (name, key) in sample_keys() {
+            for join in [".", "-", "", "_"] {
+                for ph in ["exeat-placeholder-a.b", "exeat-placeholder-a"] {
+                    for line in [
+                        format!("{ph}{join}{key}"),
+                        format!("key {ph}{join}{key}"),
+                        format!("Bearer {ph}{join}{key}"),
+                        format!("token: {ph}{join}{key}"),
+                        format!("[\"{ph}{join}{key}\"]"),
+                    ] {
+                        assert!(!scan("body", &line).is_empty(), "{name} {join:?}: {line}");
+                    }
+                }
+            }
+            // controls: separated by a space or a comma stays refused
+            assert!(!scan("body", &format!("exeat-placeholder-a {key}")).is_empty());
+            assert!(!scan("body", &key).is_empty());
+        }
+    }
+
+    #[test]
+    fn genuine_legacy_placeholders_stay_allowed() {
+        for ph in [
+            "exeat-placeholder-anthropic-0001",
+            "exeat-placeholder-openai-key-0001",
+            "exeat-placeholder-desk-assessment-for-something-long",
+            "exeat-placeholder-a.b",
+        ] {
+            assert!(scan("body", ph).is_empty(), "{ph}");
+            assert!(scan("body", &format!("Bearer {ph}")).is_empty(), "{ph}");
+            assert!(scan("body", &format!("[{ph}, {ph}]")).is_empty(), "{ph}");
+        }
+    }
+
+    #[test]
+    fn egress_placeholder_joined_to_a_key_is_refused() {
+        for (name, key) in sample_keys() {
+            for p in EGRESS_PLACEHOLDERS {
+                for join in [".", "-"] {
+                    let line = format!("{p}{join}{key}");
+                    assert!(!scan("body", &line).is_empty(), "{name} {join}: {line}");
+                }
+            }
         }
     }
 }
