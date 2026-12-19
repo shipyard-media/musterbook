@@ -971,8 +971,15 @@ impl Store {
                         source = v.to_string();
                     }
                 }
-                if let Some(m) = p.raw_fm.as_deref().and_then(mapping_of) {
-                    merged = m;
+                if let Some(raw) = p.raw_fm.as_deref() {
+                    match mapping_of(raw) {
+                        Some(m) => merged = m,
+                        None => {
+                            return Err(Error::Invalid(format!(
+                                "{rel}: existing front matter is not a valid YAML mapping; fix or delete it first"
+                            )))
+                        }
+                    }
                 }
                 let cur = hash_bytes(&bytes);
                 if let Some(h) = &r.expected_hash {
@@ -1090,6 +1097,30 @@ impl Store {
 
         // scan everything that will land on disk, preserved keys included
         self.guard_secrets(&[("front matter", &fm), ("body", &body)])?;
+        // The scanner works per line and a flow list is one line, so also scan every key and
+        // scalar on its own (list items and nested values included), plus the managed keys.
+        fn leaves(v: &Y, out: &mut Vec<String>) {
+            match v {
+                Y::Null => {}
+                Y::Bool(b) => out.push(b.to_string()),
+                Y::Number(n) => out.push(n.to_string()),
+                Y::String(s) => out.push(s.clone()),
+                Y::Sequence(a) => a.iter().for_each(|x| leaves(x, out)),
+                Y::Mapping(m) => {
+                    for (k, x) in m {
+                        leaves(k, out);
+                        leaves(x, out);
+                    }
+                }
+                Y::Tagged(t) => leaves(&t.value, out),
+            }
+        }
+        let mut parts = Vec::new();
+        leaves(&Y::Mapping(merged.clone()), &mut parts);
+        parts.push(source.clone());
+        parts.extend(last_source.clone());
+        let pairs: Vec<(&str, &str)> = parts.iter().map(|t| ("front matter", t.as_str())).collect();
+        self.guard_secrets(&pairs)?;
 
         // validate what we are about to write
         let parsed = doc::parse(&doc::render(&fm, "x\n"));

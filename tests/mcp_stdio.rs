@@ -550,3 +550,44 @@ fn skills_write_update_delete_over_stdio() {
     assert!(err);
     assert_eq!(e["error"], "not_found");
 }
+
+#[test]
+fn skills_write_placeholder_beside_token_is_refused_over_stdio() {
+    let (_d, s) = store();
+    let mut c = Client::spawn(&s.root, &[]);
+    c.init("2025-06-18");
+    let tok = ["gh", "p_", "abcdefghijklmnopqrstuvwxyz0123456789"].concat();
+    let ph = ["exeat-placeholder-", "a.b"].concat();
+    let cases = [
+        ("t1", json!({"tools":[ph, format!("{tok}.x")]})),
+        (
+            "t2",
+            json!({"approvals":[format!("{ph}=allow"), format!("{tok}.z=deny")]}),
+        ),
+        ("t3", json!({"tags":[ph, tok]})),
+        ("t4", json!({"policy":format!("{ph} {tok}")})),
+        (
+            "t5",
+            json!({"body":format!("---\nname: t5\ndescription: d\nnotes: [{ph}, {tok}]\n---\nx\n")}),
+        ),
+        (
+            "t6",
+            json!({"body":format!("---\nname: t6\ndescription: d\nnotes: \"{ph} {tok}\"\n---\nx\n")}),
+        ),
+    ];
+    for (name, extra) in cases {
+        let mut args = json!({"name":name,"description":"d","body":"x"});
+        for (k, v) in extra.as_object().unwrap() {
+            args[k] = v.clone();
+        }
+        let (err, e) = c.tool("skills.write", args);
+        assert!(err, "{name}");
+        assert_eq!(e["error"], "secret_refused", "{name}: {e}");
+        assert!(!s.root.join("skills").join(name).exists(), "{name}");
+    }
+    let (err, w) = c.tool(
+        "skills.write",
+        json!({"name":"ok1","description":"d","body":"x","tools":[ph]}),
+    );
+    assert!(!err, "{w}");
+}

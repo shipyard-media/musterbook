@@ -124,6 +124,37 @@ fn blank_egress_placeholders(line: &str) -> Cow<'_, str> {
     }
 }
 
+fn legacy_placeholder_re() -> &'static Regex {
+    static R: OnceLock<Regex> = OnceLock::new();
+    R.get_or_init(|| {
+        Regex::new(r"exeat-placeholder-[A-Za-z0-9.-]*").expect("valid placeholder regex")
+    })
+}
+
+/// Blank `exeat-placeholder-*` tokens only, so the rest of the line is still scanned. A match
+/// is left alone (and so scanned) when glued to a word character on either side, e.g.
+/// `exeat-placeholder-x_<key>` or `Xexeat-placeholder-x`.
+fn blank_legacy_placeholders(line: &str) -> Cow<'_, str> {
+    if !line.contains("exeat-placeholder-") {
+        return Cow::Borrowed(line);
+    }
+    let mut out = String::with_capacity(line.len());
+    let mut last = 0;
+    for m in legacy_placeholder_re().find_iter(line) {
+        let before = line[..m.start()].chars().next_back();
+        let after = line[m.end()..].chars().next();
+        let word = |c: Option<char>| c.is_some_and(|c| c.is_alphanumeric() || c == '_');
+        if word(before) || word(after) {
+            continue;
+        }
+        out.push_str(&line[last..m.start()]);
+        out.push(' ');
+        last = m.end();
+    }
+    out.push_str(&line[last..]);
+    Cow::Owned(out)
+}
+
 fn blank_token(out: &mut String, token: &str) -> bool {
     if is_egress_placeholder(token) {
         out.push(' ');
@@ -159,11 +190,9 @@ pub fn scan(field: &str, text: &str) -> Vec<SecretFinding> {
         // Exact egress placeholders name a slot. Blank only that token; a real key on the
         // same line, or a longer token that merely contains one, is still refused.
         let without_placeholders = blank_egress_placeholders(&without_op);
+        // The older exeat-placeholder-* form is blanked the same way, token only.
+        let without_placeholders = blank_legacy_placeholders(&without_placeholders).into_owned();
         let line: &str = &without_placeholders;
-        if line.contains("exeat-placeholder-") && !line.contains("PRIVATE KEY") {
-            // The older exeat-placeholder-* form stays allowed.
-            continue;
-        }
         for r in rules() {
             if r.re.is_match(line) {
                 out.push(SecretFinding {
@@ -215,5 +244,23 @@ mod tests {
             "Bearer exeat-egress-anthropic-placeholder exeat-egress-openai-placeholder"
         )
         .is_empty());
+    }
+
+    #[test]
+    fn legacy_placeholder_does_not_hide_a_real_key() {
+        let tok = ["ghp", "_", &"a1B2c3D4e5".repeat(4)].concat();
+        let ph = ["exeat-placeholder-", "a.b"].concat();
+        assert!(scan("body", &format!("Bearer {ph}")).is_empty());
+        assert!(scan("body", &ph).is_empty());
+        assert!(scan("body", &format!("[{ph}, {ph}]")).is_empty());
+        assert!(scan("body", &format!("\"{ph}\",")).is_empty());
+        for line in [
+            format!("{ph} {tok}"),
+            format!("[{ph},{tok}]"),
+            format!("[{ph}, {tok}.x]"),
+            format!("notes: \"{ph} {tok}\""),
+        ] {
+            assert!(!scan("body", &line).is_empty(), "{line}");
+        }
     }
 }

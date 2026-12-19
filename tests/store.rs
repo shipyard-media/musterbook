@@ -2,7 +2,7 @@ mod common;
 use common::*;
 use musterbook::atomic::{write_atomic, Expect};
 use musterbook::index::SearchOpts;
-use musterbook::store::{Store, WriteReq};
+use musterbook::store::{SkillWriteReq, Store, WriteReq};
 use musterbook::{doctor, watch, Error};
 use std::collections::BTreeSet;
 use std::fs;
@@ -1376,4 +1376,75 @@ mod skill_write {
             );
         }
     }
+}
+
+#[test]
+fn skill_placeholder_beside_a_real_token_is_refused() {
+    let (_d, s) = store();
+    let tok = ["gh", "p_", "abcdefghijklmnopqrstuvwxyz0123456789"].concat();
+    let ph = ["exeat-placeholder-", "a.b"].concat();
+    let base = |name: &str| SkillWriteReq {
+        name: name.into(),
+        description: Some("d".into()),
+        body: "x".into(),
+        source: "cli".into(),
+        ..Default::default()
+    };
+    let mut cases: Vec<(&str, SkillWriteReq)> = Vec::new();
+    let mut r = base("phtools");
+    r.tools = vec![ph.clone(), format!("{tok}.x")];
+    cases.push(("phtools", r));
+    let mut r = base("phappr");
+    r.approvals = vec![format!("{ph}=allow"), format!("{tok}.z=deny")];
+    cases.push(("phappr", r));
+    let mut r = base("phtags");
+    r.tags = vec![ph.clone(), tok.clone()];
+    cases.push(("phtags", r));
+    let mut r = base("phpolicy");
+    r.policy = Some(format!("{ph} {tok}"));
+    cases.push(("phpolicy", r));
+    let mut r = base("phlist");
+    r.body = format!("---\nname: phlist\ndescription: d\nnotes: [{ph}, {tok}]\n---\nx\n");
+    cases.push(("phlist", r));
+    let mut r = base("phscalar");
+    r.body = format!("---\nname: phscalar\ndescription: d\nnotes: \"{ph} {tok}\"\n---\nx\n");
+    cases.push(("phscalar", r));
+    let mut r = base("phkey");
+    r.body = format!("---\nname: phkey\ndescription: d\n{tok}: 1\n---\nx\n");
+    cases.push(("phkey", r));
+    let mut r = base("phbody");
+    r.body = format!("{ph} {tok}");
+    cases.push(("phbody", r));
+    for (name, r) in cases {
+        let e = s.write_skill(&r).unwrap_err();
+        assert!(matches!(e, Error::Secret(_)), "{name}: {e}");
+        assert!(!s.root.join("skills").join(name).exists(), "{name} written");
+    }
+    // a placeholder alone is fine
+    let mut r = base("phok");
+    r.tools = vec![ph.clone()];
+    r.approvals = vec![format!("{ph}=allow")];
+    r.policy = Some(ph.clone());
+    s.write_skill(&r).unwrap();
+}
+
+#[test]
+fn skill_overwrite_refuses_unparseable_existing_front_matter() {
+    let (_d, s) = store();
+    fs::create_dir_all(s.root.join("skills/bad")).unwrap();
+    let p = s.root.join("skills/bad/SKILL.md");
+    let orig = "---\n- just\n- a list\n---\nold\n";
+    fs::write(&p, orig).unwrap();
+    let e = s
+        .write_skill(&SkillWriteReq {
+            name: "bad".into(),
+            description: Some("d".into()),
+            body: "new".into(),
+            source: "cli".into(),
+            overwrite: true,
+            ..Default::default()
+        })
+        .unwrap_err();
+    assert!(matches!(e, Error::Invalid(_)), "{e}");
+    assert_eq!(fs::read_to_string(&p).unwrap(), orig);
 }
