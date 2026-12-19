@@ -125,6 +125,8 @@ fn full_session_over_stdio() {
             "memory.append",
             "skills.list",
             "skills.read",
+            "skills.write",
+            "skills.delete",
             "memory.import_preview"
         ]
     );
@@ -333,4 +335,313 @@ fn watcher_in_server_keeps_index_fresh_for_external_edits() {
     );
     let _ = child.kill();
     let _ = child.wait();
+}
+
+#[test]
+fn skills_write_preserves_and_scans_frontmatter_over_stdio() {
+    let (_d, s) = store();
+    let mut c = Client::spawn(&s.root, &[]);
+    c.init("2025-06-18");
+    let key = format!("{}{}", "gh", "p_abcdefghijklmnopqrstuvwxyz0123456789");
+    let (err, e) = c.tool(
+        "skills.write",
+        json!({"name":"s3","description":"d","body":"x","policy":key}),
+    );
+    assert!(err);
+    assert_eq!(e["error"], "secret_refused");
+    assert!(!s.root.join("skills/s3").exists());
+
+    std::fs::create_dir_all(s.root.join("skills/guarded")).unwrap();
+    let p = s.root.join("skills/guarded/SKILL.md");
+    std::fs::write(&p, "---\nname: guarded\ndescription: old\ntools: [musterbook.memory.read]\napprovals: [mail.send=deny]\npolicy: strict\nlicense: MIT\nsource: cli\nschema: 1\n---\nold\n").unwrap();
+    let (_, r) = c.tool("skills.read", json!({"name":"guarded"}));
+    let h = r["hash"].clone();
+    let (err, w) = c.tool(
+        "skills.write",
+        json!({"name":"guarded","description":"d","body":"updated body","overwrite":true,"expected_hash":h}),
+    );
+    assert!(!err, "{w}");
+    let t = std::fs::read_to_string(&p).unwrap();
+    for want in [
+        "tools: [musterbook.memory.read]",
+        "approvals: [mail.send=deny]",
+        "policy: strict",
+        "license: MIT",
+    ] {
+        assert!(t.contains(want), "{t}");
+    }
+    // explicit field replaces only that field
+    let (err, _) = c.tool(
+        "skills.write",
+        json!({"name":"guarded","body":"b3","policy":"lax","overwrite":true}),
+    );
+    assert!(!err);
+    let t = std::fs::read_to_string(&p).unwrap();
+    assert!(
+        t.contains("policy: lax") && t.contains("mail.send=deny") && t.contains("license: MIT")
+    );
+    // secret in a custom key of a full SKILL.md body
+    let doc = format!("---\nname: fm3\ndescription: d\nnote: {key}\n---\nx\n");
+    let (err, e) = c.tool("skills.write", json!({"body": doc}));
+    assert!(err);
+    assert_eq!(e["error"], "secret_refused");
+    assert!(!s.root.join("skills/fm3").exists());
+    // create from full SKILL.md keeps unknown keys and stringifies version
+    let (err, w) = c.tool(
+        "skills.write",
+        json!({"body":"---\nname: fm2\ndescription: d\nlicense: MIT\nversion: 2\n---\nx\n"}),
+    );
+    assert!(!err, "{w}");
+    let t = std::fs::read_to_string(s.root.join("skills/fm2/SKILL.md")).unwrap();
+    assert!(
+        t.contains("license: MIT") && t.contains("version: '2'"),
+        "{t}"
+    );
+}
+
+#[test]
+fn skills_write_update_delete_over_stdio() {
+    let (_d, s) = store();
+    let mut c = Client::spawn(&s.root, &[]);
+    let init = c.init("2025-06-18");
+
+    // annotations: write is not read-only, delete is destructive
+    let list = c.rpc("tools/list", json!({}));
+    let tool = |n: &str| -> Value {
+        list["result"]["tools"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|t| t["name"] == n)
+            .unwrap()
+            .clone()
+    };
+    assert_eq!(tool("skills.write")["annotations"]["readOnlyHint"], false);
+    assert_eq!(
+        tool("skills.write")["annotations"]["destructiveHint"],
+        false
+    );
+    assert_eq!(
+        tool("skills.delete")["annotations"]["destructiveHint"],
+        true
+    );
+    assert!(init["result"]["instructions"]
+        .as_str()
+        .unwrap()
+        .contains("skills.write"));
+
+    let (_, l) = c.tool("skills.list", json!({}));
+    assert_eq!(l["count"], 0);
+
+    // create
+    let (err, w) = c.tool(
+        "skills.write",
+        json!({"name":"split-check","description":"Split a restaurant check fairly","body":"# Split check\n\n1. Add tax and tip.\n2. Divide by diners.","tags":["money"],"source":"conv_abc123"}),
+    );
+    assert!(!err, "{w}");
+    assert_eq!(w["path"], "skills/split-check/SKILL.md");
+    assert_eq!(w["created"], true);
+    let h1 = w["hash"].as_str().unwrap().to_string();
+
+    // list shows it, read returns the same hash
+    let (_, l) = c.tool("skills.list", json!({}));
+    assert_eq!(l["count"], 1);
+    assert_eq!(l["skills"][0]["name"], "split-check");
+    let (_, r) = c.tool("skills.read", json!({"name":"split-check"}));
+    assert_eq!(r["hash"], h1);
+    assert_eq!(r["front_matter"]["schema"], 1);
+    assert_eq!(r["front_matter"]["source"], "conv_abc123");
+    assert!(r["body"].as_str().unwrap().contains("Divide by diners"));
+    // it is searchable in the skills corpus
+    let (_, sr) = c.tool("memory.search", json!({"query":"diners","scope":"skills"}));
+    assert_eq!(sr["count"], 1);
+
+    // refuse overwrite without overwrite
+    let (err, e) = c.tool(
+        "skills.write",
+        json!({"name":"split-check","description":"d","body":"x"}),
+    );
+    assert!(err);
+    assert_eq!(e["error"], "exists");
+
+    // update with hash
+    let (err, w2) = c.tool(
+        "skills.write",
+        json!({"name":"split-check","description":"Split a check fairly","body":"v2 body","overwrite":true,"expected_hash":h1}),
+    );
+    assert!(!err, "{w2}");
+    assert_eq!(w2["created"], false);
+    let h2 = w2["hash"].as_str().unwrap().to_string();
+    assert_ne!(h1, h2);
+    let (_, r) = c.tool("skills.read", json!({"name":"split-check"}));
+    assert_eq!(r["front_matter"]["source"], "conv_abc123");
+    assert_eq!(r["front_matter"]["last_source"], "mcp:claude-desktop");
+
+    // stale hash conflicts, on write and on delete
+    let (err, e) = c.tool(
+        "skills.write",
+        json!({"name":"split-check","description":"d","body":"v3","overwrite":true,"expected_hash":h1}),
+    );
+    assert!(err);
+    assert_eq!(e["error"], "conflict");
+    let (err, e) = c.tool(
+        "skills.delete",
+        json!({"name":"split-check","expected_hash":h1}),
+    );
+    assert!(err);
+    assert_eq!(e["error"], "conflict");
+
+    // invalid names
+    for bad in ["Split Check", "../evil", "a/b", ""] {
+        let (err, e) = c.tool(
+            "skills.write",
+            json!({"name":bad,"description":"d","body":"x"}),
+        );
+        assert!(err, "{bad}");
+        assert_eq!(e["error"], "invalid", "{bad}");
+    }
+    assert!(!s.root.join("evil").exists());
+
+    // secret refusal
+    let key = format!("{}{}", "gh", "p_abcdefghijklmnopqrstuvwxyz0123456789");
+    let (err, e) = c.tool(
+        "skills.write",
+        json!({"name":"leaky","description":"d","body":format!("token {key}")}),
+    );
+    assert!(err);
+    assert_eq!(e["error"], "secret_refused");
+    assert!(!s.root.join("skills/leaky").exists());
+
+    // a body that is a whole SKILL.md is merged, not double-wrapped
+    let doc = "---\nname: tip-calc\ndescription: Work out a tip\ntools: [musterbook.memory.search]\n---\n# Tip\n\nMultiply by 0.2.\n";
+    let (err, w) = c.tool("skills.write", json!({"body": doc}));
+    assert!(!err, "{w}");
+    let text = std::fs::read_to_string(s.root.join("skills/tip-calc/SKILL.md")).unwrap();
+    assert_eq!(text.matches("\n---\n").count(), 1, "{text}");
+    assert!(text.starts_with("---\nname: tip-calc\ndescription: Work out a tip\n"));
+    assert!(text.contains("tools: [musterbook.memory.search]"));
+    assert!(text.ends_with("---\n# Tip\n\nMultiply by 0.2.\n"));
+    // name mismatch with embedded front matter is refused
+    let (err, e) = c.tool("skills.write", json!({"name":"other","body": doc}));
+    assert!(err);
+    assert_eq!(e["error"], "invalid");
+
+    // delete keeps resource files and reports them
+    std::fs::write(s.root.join("skills/split-check/notes.txt"), "keep").unwrap();
+    let (err, d) = c.tool(
+        "skills.delete",
+        json!({"name":"split-check","expected_hash":h2}),
+    );
+    assert!(!err, "{d}");
+    assert_eq!(d["removed_dir"], false);
+    assert_eq!(d["kept_resources"], json!(["notes.txt"]));
+    assert!(s.root.join("skills/split-check/notes.txt").exists());
+    let (_, l) = c.tool("skills.list", json!({}));
+    assert_eq!(l["count"], 1);
+    let (_, sr) = c.tool("memory.search", json!({"query":"diners","scope":"skills"}));
+    assert_eq!(sr["count"], 0);
+
+    // delete of an empty folder removes it; missing skill is not_found
+    let (err, d) = c.tool("skills.delete", json!({"name":"tip-calc"}));
+    assert!(!err);
+    assert_eq!(d["removed_dir"], true);
+    assert!(!s.root.join("skills/tip-calc").exists());
+    let (err, e) = c.tool("skills.delete", json!({"name":"tip-calc"}));
+    assert!(err);
+    assert_eq!(e["error"], "not_found");
+}
+
+#[test]
+fn skills_write_placeholder_beside_token_is_refused_over_stdio() {
+    let (_d, s) = store();
+    let mut c = Client::spawn(&s.root, &[]);
+    c.init("2025-06-18");
+    let tok = ["gh", "p_", "abcdefghijklmnopqrstuvwxyz0123456789"].concat();
+    let ph = ["exeat-placeholder-", "a.b"].concat();
+    let cases = [
+        ("t1", json!({"tools":[ph, format!("{tok}.x")]})),
+        (
+            "t2",
+            json!({"approvals":[format!("{ph}=allow"), format!("{tok}.z=deny")]}),
+        ),
+        ("t3", json!({"tags":[ph, tok]})),
+        ("t4", json!({"policy":format!("{ph} {tok}")})),
+        (
+            "t5",
+            json!({"body":format!("---\nname: t5\ndescription: d\nnotes: [{ph}, {tok}]\n---\nx\n")}),
+        ),
+        (
+            "t6",
+            json!({"body":format!("---\nname: t6\ndescription: d\nnotes: \"{ph} {tok}\"\n---\nx\n")}),
+        ),
+    ];
+    for (name, extra) in cases {
+        let mut args = json!({"name":name,"description":"d","body":"x"});
+        for (k, v) in extra.as_object().unwrap() {
+            args[k] = v.clone();
+        }
+        let (err, e) = c.tool("skills.write", args);
+        assert!(err, "{name}");
+        assert_eq!(e["error"], "secret_refused", "{name}: {e}");
+        assert!(!s.root.join("skills").join(name).exists(), "{name}");
+    }
+    let (err, w) = c.tool(
+        "skills.write",
+        json!({"name":"ok1","description":"d","body":"x","tools":[ph]}),
+    );
+    assert!(!err, "{w}");
+}
+
+#[test]
+fn placeholder_joined_to_a_key_is_refused_over_stdio() {
+    let (_d, s) = store();
+    let mut c = Client::spawn(&s.root, &[]);
+    c.init("2025-06-18");
+    let keys = [
+        ["AK", "IA", "ABCDEFGHIJKLMNOP"].concat(),
+        ["xox", "b-", "1234567890-abcdefghij"].concat(),
+        ["sk-", "ant-", "api03abcdefghijklmnop"].concat(),
+        ["sk-", "proj-", "abcdefghijklmnopqrstuvwx12"].concat(),
+        ["sk-", "abcdefghijklmnopqrstuvwx12"].concat(),
+        ["xai", "-", &"a1B2c3D4".repeat(5)].concat(),
+        ["gh", "p_", &"a1B2c3D4e5".repeat(4)].concat(),
+    ];
+    let mut n = 0;
+    for key in &keys {
+        for join in [".", "-", ""] {
+            let bad = format!("exeat-placeholder-a.b{join}{key}");
+            n += 1;
+            let cases = [
+                (format!("b{n}"), json!({"body": format!("key {bad}")})),
+                (format!("r{n}"), json!({"body": format!("Bearer {bad}")})),
+                (format!("t{n}"), json!({"tools": [bad.clone()]})),
+                (format!("p{n}"), json!({"policy": bad.clone()})),
+                (
+                    format!("c{n}"),
+                    json!({"body": format!("---\nname: c{n}\ndescription: d\n{bad}: 1\n---\nx\n")}),
+                ),
+            ];
+            for (name, extra) in cases {
+                let mut args = json!({"name":name,"description":"d","body":"x"});
+                for (k, v) in extra.as_object().unwrap() {
+                    args[k] = v.clone();
+                }
+                let (err, e) = c.tool("skills.write", args);
+                assert!(err, "{name}");
+                assert_eq!(e["error"], "secret_refused", "{name}: {e}");
+                assert!(!s.root.join("skills").join(&name).exists(), "{name}");
+            }
+            let (err, e) = c.tool(
+                "memory.write",
+                json!({"title": format!("m{n}"), "body": format!("k {bad}")}),
+            );
+            assert!(err);
+            assert_eq!(e["error"], "secret_refused", "memory {n}: {e}");
+        }
+    }
+    let (err, w) = c.tool(
+        "skills.write",
+        json!({"name":"okb","description":"d","body":"Bearer exeat-placeholder-anthropic-0001","tools":["exeat-placeholder-a.b"]}),
+    );
+    assert!(!err, "{w}");
 }

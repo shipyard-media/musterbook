@@ -6,6 +6,14 @@ All notable changes to Musterbook are recorded here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- MCP tools `skills.write` and `skills.delete`, so an agent can save, update and delete skills
+  (`skills/<name>/SKILL.md`) instead of falling back to a memory note. Same safety rules as
+  `memory.write`: atomic, never overwrites unless asked, `expected_hash`, secret refusal, schema
+  validation. A body that already has front matter is merged, not nested. The server
+  instructions and the bundled agent skill now say to use them for "save this as a skill".
+
 ## [0.1.0] - 2026-12-12
 
 First release.

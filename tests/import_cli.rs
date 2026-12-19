@@ -262,6 +262,8 @@ fn bundled_skill_is_a_valid_musterbook_skill() {
         "musterbook.skills.read",
         "musterbook.memory.write",
         "musterbook.memory.append",
+        "musterbook.skills.write",
+        "musterbook.skills.delete",
     ] {
         assert!(tools.contains(&t), "{t}");
     }
@@ -275,7 +277,9 @@ fn bundled_skill_is_a_valid_musterbook_skill() {
         appr,
         [
             "musterbook.memory.write=ask",
-            "musterbook.memory.append=ask"
+            "musterbook.memory.append=ask",
+            "musterbook.skills.write=ask",
+            "musterbook.skills.delete=ask"
         ]
     );
     // flat keys only, so Hashmark's table shows them all

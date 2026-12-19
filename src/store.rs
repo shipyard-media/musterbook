@@ -84,6 +84,44 @@ pub struct Document {
     pub parse_error: Option<String>,
 }
 
+#[derive(Debug, Clone, Default)]
+pub struct SkillWriteReq {
+    /// kebab-case; equals the directory name. May be empty when `body` is a full SKILL.md that
+    /// carries `name` in its own front matter.
+    pub name: String,
+    /// Required unless the front matter inside `body` supplies it.
+    pub description: Option<String>,
+    /// Markdown instructions, or a whole SKILL.md document (front matter is then merged, not nested).
+    pub body: String,
+    pub version: Option<String>,
+    pub tags: Vec<String>,
+    pub tools: Vec<String>,
+    pub approvals: Vec<String>,
+    pub policy: Option<String>,
+    pub source: String,
+    pub overwrite: bool,
+    pub expected_hash: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct SkillWriteResult {
+    pub path: String,
+    pub name: String,
+    pub hash: String,
+    pub created: bool,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct SkillDeleteResult {
+    pub path: String,
+    pub name: String,
+    pub deleted: bool,
+    /// True when the (now empty) skills/<name>/ directory was removed too.
+    pub removed_dir: bool,
+    /// Resource files that were left in place (only SKILL.md is deleted).
+    pub kept_resources: Vec<String>,
+}
+
 /// `source` must match the shared pattern: conv_/run_/tc_ id, user, cli, mcp:<client> or import:<x>.
 pub fn check_source(s: &str) -> Result<()> {
     static RE: std::sync::OnceLock<regex::Regex> = std::sync::OnceLock::new();
@@ -824,6 +862,326 @@ impl Store {
         let mut out = Vec::new();
         walk(&self.root.join("skills").join(name), "", &mut out, 0);
         out
+    }
+
+    fn skill_name_ok(name: &str) -> Result<()> {
+        if name.is_empty() || doc::slug(name) != name {
+            return Err(Error::Invalid(format!(
+                "skill name {name:?} must be kebab-case ([a-z0-9-], max 64), e.g. \"split-check\""
+            )));
+        }
+        Ok(())
+    }
+
+    /// Create (or, with `overwrite`, replace) `skills/<name>/SKILL.md`. Atomic, never overwrites by
+    /// default, optional compare-and-swap on `expected_hash`, secrets refused (the whole rendered
+    /// document is scanned before anything is written), front matter validated against the skill
+    /// schema. On overwrite the existing front matter is the base: keys the request (and any front
+    /// matter inside `body`) does not set are kept, including unknown keys. Precedence: explicit
+    /// request field > front matter inside body > existing file. Other files in the skill folder
+    /// are never touched.
+    pub fn write_skill(&self, r: &SkillWriteReq) -> Result<SkillWriteResult> {
+        use serde_yaml_ng::{Mapping, Value as Y};
+        check_source(&r.source)?;
+        if r.body.len() > MAX_BODY {
+            return Err(Error::TooLarge(format!(
+                "body is {} bytes, max {MAX_BODY}",
+                r.body.len()
+            )));
+        }
+        fn mapping_of(raw: &str) -> Option<Mapping> {
+            match serde_yaml_ng::from_str::<Y>(raw) {
+                Ok(Y::Mapping(m)) => Some(m),
+                Ok(Y::Null) => Some(Mapping::new()),
+                _ => None,
+            }
+        }
+        fn key(m: &Mapping, k: &str) -> Option<String> {
+            m.get(k).and_then(|v| v.as_str()).map(String::from)
+        }
+        // A body that is itself a SKILL.md (leading block is a mapping with name/description):
+        // merge its front matter instead of nesting a second block. Any other leading `---` block
+        // (a horizontal rule, notes) stays part of the body.
+        let mut inner = Mapping::new();
+        let mut body = r.body.clone();
+        if let Ok((Some(raw), rest)) = doc::split(&r.body) {
+            match mapping_of(raw) {
+                Some(m) if m.contains_key("name") || m.contains_key("description") => {
+                    inner = m;
+                    body = rest.to_string();
+                }
+                None if raw
+                    .lines()
+                    .any(|l| l.starts_with("name:") || l.starts_with("description:")) =>
+                {
+                    return Err(Error::Invalid(
+                        "front matter inside body: not a valid YAML mapping".into(),
+                    ));
+                }
+                _ => {}
+            }
+        }
+        let name = if r.name.trim().is_empty() {
+            key(&inner, "name").unwrap_or_default()
+        } else {
+            r.name.trim().to_string()
+        };
+        Self::skill_name_ok(&name)?;
+        if let Some(n) = key(&inner, "name") {
+            if n != name {
+                return Err(Error::Invalid(format!(
+                    "name {name:?} does not match the name {n:?} in the front matter of body"
+                )));
+            }
+        }
+        // Keep leading indentation (code blocks); drop only leading blank lines and trailing space.
+        let body = body.trim_start_matches(['\n', '\r']).trim_end().to_string();
+        if body.trim().is_empty() {
+            return Err(Error::Invalid("body is empty".into()));
+        }
+
+        let rel = format!("skills/{name}/SKILL.md");
+        self.refuse_symlinks(&rel)?;
+        let abs = self.abs(&rel);
+        let _g = self.lock()?;
+        let now = now_ts();
+        let mut expect = Expect::Absent;
+        let mut was_new = true;
+        let mut source = r.source.clone();
+        let mut last_source: Option<String> = None;
+        let mut merged = Mapping::new();
+        let managed = ["source", "last_source", "updated", "schema"];
+        match fs::read(&abs) {
+            Ok(bytes) => {
+                if !r.overwrite {
+                    return Err(Error::Exists(rel));
+                }
+                let p = doc::parse(&String::from_utf8_lossy(&bytes));
+                if let Some(fm) = &p.fm {
+                    if let Some(n) = fm.get("schema").and_then(|v| v.as_i64()) {
+                        if n > doc::SCHEMA {
+                            return Err(Error::FutureSchema(rel, n));
+                        }
+                    }
+                    // keep the original provenance; record the editor in last_source
+                    if let Some(v) = fm.get("source").and_then(|v| v.as_str()) {
+                        if v != r.source {
+                            last_source = Some(r.source.clone());
+                        }
+                        source = v.to_string();
+                    }
+                }
+                if let Some(raw) = p.raw_fm.as_deref() {
+                    match mapping_of(raw) {
+                        Some(m) => merged = m,
+                        None => {
+                            return Err(Error::Invalid(format!(
+                                "{rel}: existing front matter is not a valid YAML mapping; fix or delete it first"
+                            )))
+                        }
+                    }
+                }
+                let cur = hash_bytes(&bytes);
+                if let Some(h) = &r.expected_hash {
+                    if *h != cur {
+                        return Err(Error::Conflict(rel));
+                    }
+                }
+                expect = Expect::Hash(cur);
+                was_new = false;
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                if r.expected_hash.is_some() {
+                    return Err(Error::NotFound(rel));
+                }
+            }
+            Err(e) => return Err(e.into()),
+        }
+        for (k, v) in inner {
+            merged.insert(k, v);
+        }
+        for k in managed {
+            merged.remove(k);
+        }
+        let mut set = |k: &str, v: Y| {
+            merged.insert(Y::String(k.into()), v);
+        };
+        let strs = |v: &[String]| Y::Sequence(v.iter().cloned().map(Y::String).collect());
+        set("name", Y::String(name.clone()));
+        if let Some(d) = &r.description {
+            set("description", Y::String(d.trim().to_string()));
+        }
+        if let Some(v) = &r.version {
+            set("version", Y::String(v.clone()));
+        }
+        for (k, v) in [
+            ("tags", &r.tags),
+            ("tools", &r.tools),
+            ("approvals", &r.approvals),
+        ] {
+            if !v.is_empty() {
+                set(k, strs(v));
+            }
+        }
+        if let Some(p) = &r.policy {
+            set("policy", Y::String(p.clone()));
+        }
+        // the schema wants a string version; keep `2` as "2"
+        if let Some(v) = merged.get_mut("version") {
+            match v {
+                Y::Number(n) => *v = Y::String(n.to_string()),
+                Y::Bool(b) => *v = Y::String(b.to_string()),
+                _ => {}
+            }
+        }
+        let description = key(&merged, "description")
+            .map(|d| d.trim().to_string())
+            .unwrap_or_default();
+        if description.is_empty()
+            || description.chars().count() > 1024
+            || description.contains('\n')
+        {
+            return Err(Error::Invalid(
+                "description is required: 1-1024 characters on one line".into(),
+            ));
+        }
+        merged.insert("description".into(), Y::String(description));
+
+        // Render: canonical order for known keys, then unknown keys in order, then managed keys.
+        fn kv(k: &Y, v: &Y) -> String {
+            if let (Y::String(ks), true) = (
+                k,
+                matches!(k, Y::String(s) if !s.is_empty() && s.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')),
+            ) {
+                match v {
+                    Y::String(s) => return format!("{ks}: {}\n", doc::scalar(s)),
+                    Y::Sequence(a) if a.iter().all(|x| x.is_string()) => {
+                        let items: Vec<String> = a
+                            .iter()
+                            .filter_map(|x| x.as_str().map(String::from))
+                            .collect();
+                        return format!("{ks}: {}\n", doc::flow_list(&items));
+                    }
+                    _ => {}
+                }
+            }
+            let mut m = Mapping::new();
+            m.insert(k.clone(), v.clone());
+            serde_yaml_ng::to_string(&m).unwrap_or_default()
+        }
+        let canon = [
+            "name",
+            "description",
+            "version",
+            "tags",
+            "tools",
+            "approvals",
+            "policy",
+        ];
+        let mut fm = String::new();
+        for k in canon {
+            if let Some(v) = merged.get(k) {
+                fm.push_str(&kv(&Y::String(k.into()), v));
+            }
+        }
+        for (k, v) in &merged {
+            if !k.as_str().is_some_and(|s| canon.contains(&s)) {
+                fm.push_str(&kv(k, v));
+            }
+        }
+        fm.push_str(&format!("source: {}\n", doc::scalar(&source)));
+        if let Some(l) = &last_source {
+            fm.push_str(&format!("last_source: {}\n", doc::scalar(l)));
+        }
+        fm.push_str(&format!("updated: {now}\nschema: {}\n", doc::SCHEMA));
+
+        // scan everything that will land on disk, preserved keys included
+        self.guard_secrets(&[("front matter", &fm), ("body", &body)])?;
+        // The scanner works per line and a flow list is one line, so also scan every key and
+        // scalar on its own (list items and nested values included), plus the managed keys.
+        fn leaves(v: &Y, out: &mut Vec<String>) {
+            match v {
+                Y::Null => {}
+                Y::Bool(b) => out.push(b.to_string()),
+                Y::Number(n) => out.push(n.to_string()),
+                Y::String(s) => out.push(s.clone()),
+                Y::Sequence(a) => a.iter().for_each(|x| leaves(x, out)),
+                Y::Mapping(m) => {
+                    for (k, x) in m {
+                        leaves(k, out);
+                        leaves(x, out);
+                    }
+                }
+                Y::Tagged(t) => leaves(&t.value, out),
+            }
+        }
+        let mut parts = Vec::new();
+        leaves(&Y::Mapping(merged.clone()), &mut parts);
+        parts.push(source.clone());
+        parts.extend(last_source.clone());
+        let pairs: Vec<(&str, &str)> = parts.iter().map(|t| ("front matter", t.as_str())).collect();
+        self.guard_secrets(&pairs)?;
+
+        // validate what we are about to write
+        let parsed = doc::parse(&doc::render(&fm, "x\n"));
+        let fmv = parsed
+            .fm
+            .ok_or_else(|| Error::Invalid(parsed.error.unwrap_or_default()))?;
+        let problems = crate::schema::validate(crate::schema::DocType::Skill, &fmv);
+        if !problems.is_empty() {
+            return Err(Error::Invalid(format!(
+                "skill front matter: {}",
+                problems.join("; ")
+            )));
+        }
+        let content = doc::render(&fm, &format!("{body}\n"));
+        let hash = write_atomic(&abs, content.as_bytes(), &expect)?;
+        let _ = self.index_path(&rel);
+        Ok(SkillWriteResult {
+            path: rel,
+            name,
+            hash,
+            created: was_new,
+        })
+    }
+
+    /// Delete `skills/<name>/SKILL.md`. The folder is removed only if nothing else is in it; resource
+    /// files are never deleted. With `expected_hash`, refuses if the file changed since it was read.
+    pub fn delete_skill(
+        &self,
+        name: &str,
+        expected_hash: Option<&str>,
+    ) -> Result<SkillDeleteResult> {
+        let name = name.trim().trim_start_matches("skills/");
+        Self::skill_name_ok(name)?;
+        let rel = format!("skills/{name}/SKILL.md");
+        self.refuse_symlinks(&rel)?;
+        let abs = self.abs(&rel);
+        let _g = self.lock()?;
+        let bytes = fs::read(&abs).map_err(|e| {
+            if e.kind() == std::io::ErrorKind::NotFound {
+                Error::NotFound(rel.clone())
+            } else {
+                e.into()
+            }
+        })?;
+        if let Some(h) = expected_hash {
+            if h != hash_bytes(&bytes) {
+                return Err(Error::Conflict(rel));
+            }
+        }
+        fs::remove_file(&abs)?;
+        let dir = abs.parent().unwrap().to_path_buf();
+        let kept = self.skill_resources(name);
+        let removed_dir = kept.is_empty() && fs::remove_dir(&dir).is_ok();
+        let _ = self.index_path(&rel);
+        Ok(SkillDeleteResult {
+            path: rel,
+            name: name.to_string(),
+            deleted: true,
+            removed_dir,
+            kept_resources: kept,
+        })
     }
 
     // ---- scaffolding for `musterbook add skill|routine` ---------------------------------------
