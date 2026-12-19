@@ -874,9 +874,14 @@ impl Store {
     }
 
     /// Create (or, with `overwrite`, replace) `skills/<name>/SKILL.md`. Atomic, never overwrites by
-    /// default, optional compare-and-swap on `expected_hash`, secrets refused, front matter validated
-    /// against the skill schema. Other files in the skill folder are never touched.
+    /// default, optional compare-and-swap on `expected_hash`, secrets refused (the whole rendered
+    /// document is scanned before anything is written), front matter validated against the skill
+    /// schema. On overwrite the existing front matter is the base: keys the request (and any front
+    /// matter inside `body`) does not set are kept, including unknown keys. Precedence: explicit
+    /// request field > front matter inside body > existing file. Other files in the skill folder
+    /// are never touched.
     pub fn write_skill(&self, r: &SkillWriteReq) -> Result<SkillWriteResult> {
+        use serde_yaml_ng::{Mapping, Value as Y};
         check_source(&r.source)?;
         if r.body.len() > MAX_BODY {
             return Err(Error::TooLarge(format!(
@@ -884,94 +889,56 @@ impl Store {
                 r.body.len()
             )));
         }
-        // A body that is itself a SKILL.md: merge its front matter instead of nesting a second block.
-        let (inner, body) = match doc::split(&r.body) {
-            Ok((Some(_), _)) => {
-                let p = doc::parse(&r.body);
-                if let Some(e) = p.error {
-                    return Err(Error::Invalid(format!("front matter inside body: {e}")));
-                }
-                (p.fm.unwrap_or(json!({})), p.body)
+        fn mapping_of(raw: &str) -> Option<Mapping> {
+            match serde_yaml_ng::from_str::<Y>(raw) {
+                Ok(Y::Mapping(m)) => Some(m),
+                Ok(Y::Null) => Some(Mapping::new()),
+                _ => None,
             }
-            Ok((None, b)) => (json!({}), b.to_string()),
-            Err(e) => return Err(Error::Invalid(e)),
-        };
-        let str_of = |k: &str| inner.get(k).and_then(|v| v.as_str()).map(String::from);
-        let list_of = |k: &str| -> Vec<String> {
-            inner
-                .get(k)
-                .and_then(|v| v.as_array())
-                .map(|a| {
-                    a.iter()
-                        .filter_map(|x| x.as_str().map(String::from))
-                        .collect()
-                })
-                .unwrap_or_default()
-        };
+        }
+        fn key(m: &Mapping, k: &str) -> Option<String> {
+            m.get(k).and_then(|v| v.as_str()).map(String::from)
+        }
+        // A body that is itself a SKILL.md (leading block is a mapping with name/description):
+        // merge its front matter instead of nesting a second block. Any other leading `---` block
+        // (a horizontal rule, notes) stays part of the body.
+        let mut inner = Mapping::new();
+        let mut body = r.body.clone();
+        if let Ok((Some(raw), rest)) = doc::split(&r.body) {
+            match mapping_of(raw) {
+                Some(m) if m.contains_key("name") || m.contains_key("description") => {
+                    inner = m;
+                    body = rest.to_string();
+                }
+                None if raw
+                    .lines()
+                    .any(|l| l.starts_with("name:") || l.starts_with("description:")) =>
+                {
+                    return Err(Error::Invalid(
+                        "front matter inside body: not a valid YAML mapping".into(),
+                    ));
+                }
+                _ => {}
+            }
+        }
         let name = if r.name.trim().is_empty() {
-            str_of("name").unwrap_or_default()
+            key(&inner, "name").unwrap_or_default()
         } else {
             r.name.trim().to_string()
         };
         Self::skill_name_ok(&name)?;
-        if let Some(n) = str_of("name") {
+        if let Some(n) = key(&inner, "name") {
             if n != name {
                 return Err(Error::Invalid(format!(
                     "name {name:?} does not match the name {n:?} in the front matter of body"
                 )));
             }
         }
-        let description = r
-            .description
-            .clone()
-            .or_else(|| str_of("description"))
-            .unwrap_or_default();
-        let description = description.trim().to_string();
-        if description.is_empty() || description.len() > 1024 || description.contains('\n') {
-            return Err(Error::Invalid(
-                "description is required: 1-1024 characters on one line".into(),
-            ));
-        }
+        // Keep leading indentation (code blocks); drop only leading blank lines and trailing space.
+        let body = body.trim_start_matches(['\n', '\r']).trim_end().to_string();
         if body.trim().is_empty() {
             return Err(Error::Invalid("body is empty".into()));
         }
-        let version = r.version.clone().or_else(|| str_of("version"));
-        let tags = if r.tags.is_empty() {
-            list_of("tags")
-        } else {
-            r.tags.clone()
-        };
-        let tools = if r.tools.is_empty() {
-            list_of("tools")
-        } else {
-            r.tools.clone()
-        };
-        let approvals = if r.approvals.is_empty() {
-            list_of("approvals")
-        } else {
-            r.approvals.clone()
-        };
-        let policy = r.policy.clone().or_else(|| str_of("policy"));
-
-        let mut sec: Vec<(&str, &str)> = vec![
-            ("name", &name),
-            ("description", &description),
-            ("body", &body),
-            ("source", &r.source),
-        ];
-        for (f, items) in [
-            ("tags", &tags),
-            ("tools", &tools),
-            ("approvals", &approvals),
-        ] {
-            for t in items {
-                sec.push((f, t));
-            }
-        }
-        if let Some(v) = &version {
-            sec.push(("version", v));
-        }
-        self.guard_secrets(&sec)?;
 
         let rel = format!("skills/{name}/SKILL.md");
         self.refuse_symlinks(&rel)?;
@@ -982,6 +949,8 @@ impl Store {
         let mut was_new = true;
         let mut source = r.source.clone();
         let mut last_source: Option<String> = None;
+        let mut merged = Mapping::new();
+        let managed = ["source", "last_source", "updated", "schema"];
         match fs::read(&abs) {
             Ok(bytes) => {
                 if !r.overwrite {
@@ -1002,6 +971,9 @@ impl Store {
                         source = v.to_string();
                     }
                 }
+                if let Some(m) = p.raw_fm.as_deref().and_then(mapping_of) {
+                    merged = m;
+                }
                 let cur = hash_bytes(&bytes);
                 if let Some(h) = &r.expected_hash {
                     if *h != cur {
@@ -1018,29 +990,107 @@ impl Store {
             }
             Err(e) => return Err(e.into()),
         }
-        // Canonical skill order: name, description, version, tags, tools, approvals, policy,
-        // source, last_source, updated, schema.
-        let mut fm = format!("name: {name}\ndescription: {}\n", doc::scalar(&description));
-        if let Some(v) = &version {
-            fm.push_str(&format!("version: {}\n", doc::scalar(v)));
+        for (k, v) in inner {
+            merged.insert(k, v);
         }
-        for (k, items) in [
-            ("tags", &tags),
-            ("tools", &tools),
-            ("approvals", &approvals),
+        for k in managed {
+            merged.remove(k);
+        }
+        let mut set = |k: &str, v: Y| {
+            merged.insert(Y::String(k.into()), v);
+        };
+        let strs = |v: &[String]| Y::Sequence(v.iter().cloned().map(Y::String).collect());
+        set("name", Y::String(name.clone()));
+        if let Some(d) = &r.description {
+            set("description", Y::String(d.trim().to_string()));
+        }
+        if let Some(v) = &r.version {
+            set("version", Y::String(v.clone()));
+        }
+        for (k, v) in [
+            ("tags", &r.tags),
+            ("tools", &r.tools),
+            ("approvals", &r.approvals),
         ] {
-            if !items.is_empty() {
-                fm.push_str(&format!("{k}: {}\n", doc::flow_list(items)));
+            if !v.is_empty() {
+                set(k, strs(v));
             }
         }
-        if let Some(p) = &policy {
-            fm.push_str(&format!("policy: {}\n", doc::scalar(p)));
+        if let Some(p) = &r.policy {
+            set("policy", Y::String(p.clone()));
+        }
+        // the schema wants a string version; keep `2` as "2"
+        if let Some(v) = merged.get_mut("version") {
+            match v {
+                Y::Number(n) => *v = Y::String(n.to_string()),
+                Y::Bool(b) => *v = Y::String(b.to_string()),
+                _ => {}
+            }
+        }
+        let description = key(&merged, "description")
+            .map(|d| d.trim().to_string())
+            .unwrap_or_default();
+        if description.is_empty()
+            || description.chars().count() > 1024
+            || description.contains('\n')
+        {
+            return Err(Error::Invalid(
+                "description is required: 1-1024 characters on one line".into(),
+            ));
+        }
+        merged.insert("description".into(), Y::String(description));
+
+        // Render: canonical order for known keys, then unknown keys in order, then managed keys.
+        fn kv(k: &Y, v: &Y) -> String {
+            if let (Y::String(ks), true) = (
+                k,
+                matches!(k, Y::String(s) if !s.is_empty() && s.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')),
+            ) {
+                match v {
+                    Y::String(s) => return format!("{ks}: {}\n", doc::scalar(s)),
+                    Y::Sequence(a) if a.iter().all(|x| x.is_string()) => {
+                        let items: Vec<String> = a
+                            .iter()
+                            .filter_map(|x| x.as_str().map(String::from))
+                            .collect();
+                        return format!("{ks}: {}\n", doc::flow_list(&items));
+                    }
+                    _ => {}
+                }
+            }
+            let mut m = Mapping::new();
+            m.insert(k.clone(), v.clone());
+            serde_yaml_ng::to_string(&m).unwrap_or_default()
+        }
+        let canon = [
+            "name",
+            "description",
+            "version",
+            "tags",
+            "tools",
+            "approvals",
+            "policy",
+        ];
+        let mut fm = String::new();
+        for k in canon {
+            if let Some(v) = merged.get(k) {
+                fm.push_str(&kv(&Y::String(k.into()), v));
+            }
+        }
+        for (k, v) in &merged {
+            if !k.as_str().is_some_and(|s| canon.contains(&s)) {
+                fm.push_str(&kv(k, v));
+            }
         }
         fm.push_str(&format!("source: {}\n", doc::scalar(&source)));
         if let Some(l) = &last_source {
             fm.push_str(&format!("last_source: {}\n", doc::scalar(l)));
         }
         fm.push_str(&format!("updated: {now}\nschema: {}\n", doc::SCHEMA));
+
+        // scan everything that will land on disk, preserved keys included
+        self.guard_secrets(&[("front matter", &fm), ("body", &body)])?;
+
         // validate what we are about to write
         let parsed = doc::parse(&doc::render(&fm, "x\n"));
         let fmv = parsed
@@ -1053,7 +1103,7 @@ impl Store {
                 problems.join("; ")
             )));
         }
-        let content = doc::render(&fm, &format!("{}\n", body.trim().trim_end()));
+        let content = doc::render(&fm, &format!("{body}\n"));
         let hash = write_atomic(&abs, content.as_bytes(), &expect)?;
         let _ = self.index_path(&rel);
         Ok(SkillWriteResult {

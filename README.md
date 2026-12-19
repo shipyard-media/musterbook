@@ -261,7 +261,7 @@ Global option: `--root <DIR>` sets the Musterbook root for any command.
 | `memory.append` | `text`, `id` or `path`, `source?`, `expected_hash?` | Add text to the end of a note without changing its original `source` |
 | `skills.list` | none | List skills with name, description and optional `tools`, `approvals` and `policy` |
 | `skills.read` | `name` | Read a skill's `SKILL.md` and list its resource files |
-| `skills.write` | `name`, `description`, `body`, `version?`, `tags?`, `tools?`, `approvals?`, `policy?`, `source?`, `overwrite?`, `expected_hash?` | Create a skill at `skills/<name>/SKILL.md`, or replace one with `overwrite: true` (pass `expected_hash` from `skills.read`). `body` may be a whole `SKILL.md`; its front matter is merged, not nested |
+| `skills.write` | `name?`, `description?`, `body`, `version?`, `tags?`, `tools?`, `approvals?`, `policy?`, `source?`, `overwrite?`, `expected_hash?` | Create a skill at `skills/<name>/SKILL.md`, or replace one with `overwrite: true` (pass `expected_hash` from `skills.read`). `body` may be a whole `SKILL.md`; its front matter is merged, not nested; `name` and `description` may come from it. On overwrite, keys you do not set (tools, approvals, policy, unknown keys) are kept |
 | `skills.delete` | `name`, `expected_hash?` | Delete a skill's `SKILL.md`; resource files are kept |
 | `memory.import_preview` | `plan?`, `include_diffs?`, `limit?` (≤ 200) | Read-only. Show a staged import plan: each candidate from another tool marked new, duplicate, near duplicate, conflict or refused, with diffs. It cannot create or apply a plan |
 

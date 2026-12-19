@@ -1236,4 +1236,144 @@ mod skill_write {
         s.write_skill(&r).unwrap();
         assert!(s.root.join("skills/sk/res.txt").exists());
     }
+
+    const TOKEN: &str = "ghp_abcdefghijklmnopqrstuvwxyz0123456789";
+
+    fn skill_text(s: &Store, n: &str) -> String {
+        fs::read_to_string(s.root.join(format!("skills/{n}/SKILL.md"))).unwrap()
+    }
+
+    fn seed_guarded(s: &Store) -> String {
+        fs::create_dir_all(s.root.join("skills/guarded")).unwrap();
+        let p = s.root.join("skills/guarded/SKILL.md");
+        fs::write(&p, "---\nname: guarded\ndescription: old\ntools: [musterbook.memory.read]\napprovals: [mail.send=deny]\npolicy: strict\nlicense: MIT\nsource: cli\nschema: 1\n---\nold body\n").unwrap();
+        musterbook::atomic::hash_bytes(&fs::read(&p).unwrap())
+    }
+
+    #[test]
+    fn secrets_in_policy_and_frontmatter_are_refused() {
+        let (_d, s) = store();
+        let mut r = req("s3", "x");
+        r.policy = Some(TOKEN.into());
+        assert!(matches!(s.write_skill(&r), Err(Error::Secret(_))));
+        // custom key inside a full SKILL.md body
+        let r = req(
+            "s4",
+            &format!("---\nname: s4\ndescription: d\nnote: {TOKEN}\n---\nx\n"),
+        );
+        assert!(matches!(s.write_skill(&r), Err(Error::Secret(_))));
+        assert!(!s.root.join("skills/s3").exists());
+        assert!(!s.root.join("skills/s4").exists());
+        // a secret already in a custom key of the existing file is not rewritten
+        let h = seed_guarded(&s);
+        let p = s.root.join("skills/guarded/SKILL.md");
+        let t = fs::read_to_string(&p).unwrap().replace("MIT", TOKEN);
+        fs::write(&p, &t).unwrap();
+        let mut r = req("guarded", "new");
+        r.overwrite = true;
+        let _ = h;
+        assert!(matches!(s.write_skill(&r), Err(Error::Secret(_))));
+        assert_eq!(fs::read_to_string(&p).unwrap(), t);
+    }
+
+    #[test]
+    fn overwrite_preserves_unset_keys_and_replaces_explicit_ones() {
+        let (_d, s) = store();
+        let h = seed_guarded(&s);
+        let mut r = req("guarded", "updated body");
+        r.description = Some("d".into());
+        r.overwrite = true;
+        r.expected_hash = Some(h);
+        s.write_skill(&r).unwrap();
+        let t = skill_text(&s, "guarded");
+        assert!(t.contains("tools: [musterbook.memory.read]"), "{t}");
+        assert!(t.contains("approvals: [mail.send=deny]"), "{t}");
+        assert!(t.contains("policy: strict"), "{t}");
+        assert!(t.contains("license: MIT"), "{t}");
+        assert!(t.contains("description: d\n"), "{t}");
+        assert!(t.ends_with("---\nupdated body\n"), "{t}");
+        // description omitted too: kept; explicit tools replace only tools
+        let mut r = req("guarded", "again");
+        r.description = None;
+        r.tools = vec!["musterbook.memory.search".into()];
+        r.overwrite = true;
+        s.write_skill(&r).unwrap();
+        let t = skill_text(&s, "guarded");
+        assert!(t.contains("tools: [musterbook.memory.search]"), "{t}");
+        assert!(!t.contains("memory.read"), "{t}");
+        assert!(t.contains("approvals: [mail.send=deny]"), "{t}");
+        assert!(t.contains("policy: strict") && t.contains("license: MIT"));
+        assert!(t.contains("description: d\n"));
+        // front matter inside body beats the existing file
+        let mut r = req(
+            "guarded",
+            "---\nname: guarded\ndescription: d\npolicy: lax\n---\nthird\n",
+        );
+        r.description = None;
+        r.overwrite = true;
+        s.write_skill(&r).unwrap();
+        let t = skill_text(&s, "guarded");
+        assert!(t.contains("policy: lax") && t.contains("approvals: [mail.send=deny]"));
+    }
+
+    #[test]
+    fn create_from_full_skill_md_keeps_unknown_keys_and_stringifies_version() {
+        let (_d, s) = store();
+        let mut r = req(
+            "",
+            "---\nname: fm2\ndescription: d\nlicense: MIT\nversion: 2\nmeta:\n  a: 1\n---\nx\n",
+        );
+        r.description = None;
+        s.write_skill(&r).unwrap();
+        let t = skill_text(&s, "fm2");
+        assert!(t.contains("license: MIT"), "{t}");
+        assert!(
+            t.contains("version: '2'") || t.contains("version: \"2\""),
+            "{t}"
+        );
+        assert!(t.contains("meta:"), "{t}");
+        let d = s.read("fm2", &["skills"]).unwrap();
+        assert!(d.parse_error.is_none());
+    }
+
+    #[test]
+    fn leading_rule_and_indentation_stay_in_body() {
+        let (_d, s) = store();
+        s.write_skill(&req("rule", "---\nNote: read first\n---\nSteps"))
+            .unwrap();
+        assert!(skill_text(&s, "rule").contains("Note: read first"));
+        s.write_skill(&req("indent", "    code()\nmore")).unwrap();
+        assert!(skill_text(&s, "indent").contains("---\n    code()\nmore\n"));
+    }
+
+    #[test]
+    fn future_schema_symlink_and_too_large_are_refused() {
+        let (_d, s) = store();
+        fs::create_dir_all(s.root.join("skills/fut")).unwrap();
+        fs::write(
+            s.root.join("skills/fut/SKILL.md"),
+            "---\nname: fut\ndescription: d\nschema: 99\n---\nx\n",
+        )
+        .unwrap();
+        let mut r = req("fut", "y");
+        r.overwrite = true;
+        assert!(matches!(s.write_skill(&r), Err(Error::FutureSchema(..))));
+        let big = req("big", &"x".repeat(300 * 1024));
+        assert!(matches!(s.write_skill(&big), Err(Error::TooLarge(_))));
+        #[cfg(unix)]
+        {
+            let outside = s.root.join("outside.md");
+            fs::write(&outside, "---\nname: ln\n---\n").unwrap();
+            fs::create_dir_all(s.root.join("skills/ln")).unwrap();
+            std::os::unix::fs::symlink(&outside, s.root.join("skills/ln/SKILL.md")).unwrap();
+            let mut r = req("ln", "y");
+            r.overwrite = true;
+            assert!(s.write_skill(&r).is_err());
+            assert!(s.delete_skill("ln", None).is_err());
+            assert_eq!(
+                fs::read_to_string(&outside).unwrap(),
+                "---\nname: ln\n---\n"
+            );
+        }
+    }
 }

@@ -338,6 +338,68 @@ fn watcher_in_server_keeps_index_fresh_for_external_edits() {
 }
 
 #[test]
+fn skills_write_preserves_and_scans_frontmatter_over_stdio() {
+    let (_d, s) = store();
+    let mut c = Client::spawn(&s.root, &[]);
+    c.init("2025-06-18");
+    let key = format!("{}{}", "gh", "p_abcdefghijklmnopqrstuvwxyz0123456789");
+    let (err, e) = c.tool(
+        "skills.write",
+        json!({"name":"s3","description":"d","body":"x","policy":key}),
+    );
+    assert!(err);
+    assert_eq!(e["error"], "secret_refused");
+    assert!(!s.root.join("skills/s3").exists());
+
+    std::fs::create_dir_all(s.root.join("skills/guarded")).unwrap();
+    let p = s.root.join("skills/guarded/SKILL.md");
+    std::fs::write(&p, "---\nname: guarded\ndescription: old\ntools: [musterbook.memory.read]\napprovals: [mail.send=deny]\npolicy: strict\nlicense: MIT\nsource: cli\nschema: 1\n---\nold\n").unwrap();
+    let (_, r) = c.tool("skills.read", json!({"name":"guarded"}));
+    let h = r["hash"].clone();
+    let (err, w) = c.tool(
+        "skills.write",
+        json!({"name":"guarded","description":"d","body":"updated body","overwrite":true,"expected_hash":h}),
+    );
+    assert!(!err, "{w}");
+    let t = std::fs::read_to_string(&p).unwrap();
+    for want in [
+        "tools: [musterbook.memory.read]",
+        "approvals: [mail.send=deny]",
+        "policy: strict",
+        "license: MIT",
+    ] {
+        assert!(t.contains(want), "{t}");
+    }
+    // explicit field replaces only that field
+    let (err, _) = c.tool(
+        "skills.write",
+        json!({"name":"guarded","body":"b3","policy":"lax","overwrite":true}),
+    );
+    assert!(!err);
+    let t = std::fs::read_to_string(&p).unwrap();
+    assert!(
+        t.contains("policy: lax") && t.contains("mail.send=deny") && t.contains("license: MIT")
+    );
+    // secret in a custom key of a full SKILL.md body
+    let doc = format!("---\nname: fm3\ndescription: d\nnote: {key}\n---\nx\n");
+    let (err, e) = c.tool("skills.write", json!({"body": doc}));
+    assert!(err);
+    assert_eq!(e["error"], "secret_refused");
+    assert!(!s.root.join("skills/fm3").exists());
+    // create from full SKILL.md keeps unknown keys and stringifies version
+    let (err, w) = c.tool(
+        "skills.write",
+        json!({"body":"---\nname: fm2\ndescription: d\nlicense: MIT\nversion: 2\n---\nx\n"}),
+    );
+    assert!(!err, "{w}");
+    let t = std::fs::read_to_string(s.root.join("skills/fm2/SKILL.md")).unwrap();
+    assert!(
+        t.contains("license: MIT") && t.contains("version: '2'"),
+        "{t}"
+    );
+}
+
+#[test]
 fn skills_write_update_delete_over_stdio() {
     let (_d, s) = store();
     let mut c = Client::spawn(&s.root, &[]);
