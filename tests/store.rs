@@ -1172,3 +1172,68 @@ fn valid_fixtures_are_a_musterbook_root_that_passes_doctor_with_canonical_order(
         assert!(!rt[k].is_null(), "routine missing {k}");
     }
 }
+
+mod skill_write {
+    use super::*;
+    use musterbook::store::SkillWriteReq;
+
+    fn req(name: &str, body: &str) -> SkillWriteReq {
+        SkillWriteReq {
+            name: name.into(),
+            description: Some("Does a thing".into()),
+            body: body.into(),
+            source: "cli".into(),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn create_validates_against_schema_and_lists() {
+        let (_d, s) = store();
+        let mut r = req("my-skill", "Steps.");
+        r.tools = vec!["musterbook.memory.search".into()];
+        r.version = Some("1".into());
+        let w = s.write_skill(&r).unwrap();
+        assert!(w.created);
+        let d = s.read("my-skill", &["skills"]).unwrap();
+        assert_eq!(d.hash, w.hash);
+        assert!(d.parse_error.is_none());
+        let fm = d.front_matter.unwrap();
+        assert_eq!(fm["name"], "my-skill");
+        assert_eq!(fm["schema"], 1);
+        assert!(musterbook::schema::validate(musterbook::schema::DocType::Skill, &fm).is_empty());
+        assert_eq!(s.list_skills().len(), 1);
+    }
+
+    #[test]
+    fn rejects_bad_input() {
+        let (_d, s) = store();
+        assert!(s.write_skill(&req("Bad Name", "x")).is_err());
+        let mut r = req("ok", "x");
+        r.description = None;
+        assert!(s.write_skill(&r).is_err());
+        let mut r = req("ok", "x");
+        r.tags = vec!["Bad Tag".into()];
+        assert!(s.write_skill(&r).is_err());
+        let mut r = req("ok", "x");
+        r.approvals = vec!["nonsense".into()];
+        assert!(s.write_skill(&r).is_err());
+        assert!(s.write_skill(&req("ok", "  ")).is_err());
+        assert!(!s.root.join("skills/ok").exists());
+    }
+
+    #[test]
+    fn overwrite_preserves_resources_and_expected_hash_needs_file() {
+        let (_d, s) = store();
+        let mut r = req("sk", "one");
+        r.expected_hash = Some("0".repeat(64));
+        assert!(s.write_skill(&r).is_err()); // not_found: nothing to compare against
+        let w = s.write_skill(&req("sk", "one")).unwrap();
+        std::fs::write(s.root.join("skills/sk/res.txt"), "r").unwrap();
+        let mut r = req("sk", "two");
+        r.overwrite = true;
+        r.expected_hash = Some(w.hash);
+        s.write_skill(&r).unwrap();
+        assert!(s.root.join("skills/sk/res.txt").exists());
+    }
+}

@@ -84,6 +84,44 @@ pub struct Document {
     pub parse_error: Option<String>,
 }
 
+#[derive(Debug, Clone, Default)]
+pub struct SkillWriteReq {
+    /// kebab-case; equals the directory name. May be empty when `body` is a full SKILL.md that
+    /// carries `name` in its own front matter.
+    pub name: String,
+    /// Required unless the front matter inside `body` supplies it.
+    pub description: Option<String>,
+    /// Markdown instructions, or a whole SKILL.md document (front matter is then merged, not nested).
+    pub body: String,
+    pub version: Option<String>,
+    pub tags: Vec<String>,
+    pub tools: Vec<String>,
+    pub approvals: Vec<String>,
+    pub policy: Option<String>,
+    pub source: String,
+    pub overwrite: bool,
+    pub expected_hash: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct SkillWriteResult {
+    pub path: String,
+    pub name: String,
+    pub hash: String,
+    pub created: bool,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct SkillDeleteResult {
+    pub path: String,
+    pub name: String,
+    pub deleted: bool,
+    /// True when the (now empty) skills/<name>/ directory was removed too.
+    pub removed_dir: bool,
+    /// Resource files that were left in place (only SKILL.md is deleted).
+    pub kept_resources: Vec<String>,
+}
+
 /// `source` must match the shared pattern: conv_/run_/tc_ id, user, cli, mcp:<client> or import:<x>.
 pub fn check_source(s: &str) -> Result<()> {
     static RE: std::sync::OnceLock<regex::Regex> = std::sync::OnceLock::new();
@@ -824,6 +862,245 @@ impl Store {
         let mut out = Vec::new();
         walk(&self.root.join("skills").join(name), "", &mut out, 0);
         out
+    }
+
+    fn skill_name_ok(name: &str) -> Result<()> {
+        if name.is_empty() || doc::slug(name) != name {
+            return Err(Error::Invalid(format!(
+                "skill name {name:?} must be kebab-case ([a-z0-9-], max 64), e.g. \"split-check\""
+            )));
+        }
+        Ok(())
+    }
+
+    /// Create (or, with `overwrite`, replace) `skills/<name>/SKILL.md`. Atomic, never overwrites by
+    /// default, optional compare-and-swap on `expected_hash`, secrets refused, front matter validated
+    /// against the skill schema. Other files in the skill folder are never touched.
+    pub fn write_skill(&self, r: &SkillWriteReq) -> Result<SkillWriteResult> {
+        check_source(&r.source)?;
+        if r.body.len() > MAX_BODY {
+            return Err(Error::TooLarge(format!(
+                "body is {} bytes, max {MAX_BODY}",
+                r.body.len()
+            )));
+        }
+        // A body that is itself a SKILL.md: merge its front matter instead of nesting a second block.
+        let (inner, body) = match doc::split(&r.body) {
+            Ok((Some(_), _)) => {
+                let p = doc::parse(&r.body);
+                if let Some(e) = p.error {
+                    return Err(Error::Invalid(format!("front matter inside body: {e}")));
+                }
+                (p.fm.unwrap_or(json!({})), p.body)
+            }
+            Ok((None, b)) => (json!({}), b.to_string()),
+            Err(e) => return Err(Error::Invalid(e)),
+        };
+        let str_of = |k: &str| inner.get(k).and_then(|v| v.as_str()).map(String::from);
+        let list_of = |k: &str| -> Vec<String> {
+            inner
+                .get(k)
+                .and_then(|v| v.as_array())
+                .map(|a| {
+                    a.iter()
+                        .filter_map(|x| x.as_str().map(String::from))
+                        .collect()
+                })
+                .unwrap_or_default()
+        };
+        let name = if r.name.trim().is_empty() {
+            str_of("name").unwrap_or_default()
+        } else {
+            r.name.trim().to_string()
+        };
+        Self::skill_name_ok(&name)?;
+        if let Some(n) = str_of("name") {
+            if n != name {
+                return Err(Error::Invalid(format!(
+                    "name {name:?} does not match the name {n:?} in the front matter of body"
+                )));
+            }
+        }
+        let description = r
+            .description
+            .clone()
+            .or_else(|| str_of("description"))
+            .unwrap_or_default();
+        let description = description.trim().to_string();
+        if description.is_empty() || description.len() > 1024 || description.contains('\n') {
+            return Err(Error::Invalid(
+                "description is required: 1-1024 characters on one line".into(),
+            ));
+        }
+        if body.trim().is_empty() {
+            return Err(Error::Invalid("body is empty".into()));
+        }
+        let version = r.version.clone().or_else(|| str_of("version"));
+        let tags = if r.tags.is_empty() {
+            list_of("tags")
+        } else {
+            r.tags.clone()
+        };
+        let tools = if r.tools.is_empty() {
+            list_of("tools")
+        } else {
+            r.tools.clone()
+        };
+        let approvals = if r.approvals.is_empty() {
+            list_of("approvals")
+        } else {
+            r.approvals.clone()
+        };
+        let policy = r.policy.clone().or_else(|| str_of("policy"));
+
+        let mut sec: Vec<(&str, &str)> = vec![
+            ("name", &name),
+            ("description", &description),
+            ("body", &body),
+            ("source", &r.source),
+        ];
+        for (f, items) in [
+            ("tags", &tags),
+            ("tools", &tools),
+            ("approvals", &approvals),
+        ] {
+            for t in items {
+                sec.push((f, t));
+            }
+        }
+        if let Some(v) = &version {
+            sec.push(("version", v));
+        }
+        self.guard_secrets(&sec)?;
+
+        let rel = format!("skills/{name}/SKILL.md");
+        self.refuse_symlinks(&rel)?;
+        let abs = self.abs(&rel);
+        let _g = self.lock()?;
+        let now = now_ts();
+        let mut expect = Expect::Absent;
+        let mut was_new = true;
+        let mut source = r.source.clone();
+        let mut last_source: Option<String> = None;
+        match fs::read(&abs) {
+            Ok(bytes) => {
+                if !r.overwrite {
+                    return Err(Error::Exists(rel));
+                }
+                let p = doc::parse(&String::from_utf8_lossy(&bytes));
+                if let Some(fm) = &p.fm {
+                    if let Some(n) = fm.get("schema").and_then(|v| v.as_i64()) {
+                        if n > doc::SCHEMA {
+                            return Err(Error::FutureSchema(rel, n));
+                        }
+                    }
+                    // keep the original provenance; record the editor in last_source
+                    if let Some(v) = fm.get("source").and_then(|v| v.as_str()) {
+                        if v != r.source {
+                            last_source = Some(r.source.clone());
+                        }
+                        source = v.to_string();
+                    }
+                }
+                let cur = hash_bytes(&bytes);
+                if let Some(h) = &r.expected_hash {
+                    if *h != cur {
+                        return Err(Error::Conflict(rel));
+                    }
+                }
+                expect = Expect::Hash(cur);
+                was_new = false;
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                if r.expected_hash.is_some() {
+                    return Err(Error::NotFound(rel));
+                }
+            }
+            Err(e) => return Err(e.into()),
+        }
+        // Canonical skill order: name, description, version, tags, tools, approvals, policy,
+        // source, last_source, updated, schema.
+        let mut fm = format!("name: {name}\ndescription: {}\n", doc::scalar(&description));
+        if let Some(v) = &version {
+            fm.push_str(&format!("version: {}\n", doc::scalar(v)));
+        }
+        for (k, items) in [
+            ("tags", &tags),
+            ("tools", &tools),
+            ("approvals", &approvals),
+        ] {
+            if !items.is_empty() {
+                fm.push_str(&format!("{k}: {}\n", doc::flow_list(items)));
+            }
+        }
+        if let Some(p) = &policy {
+            fm.push_str(&format!("policy: {}\n", doc::scalar(p)));
+        }
+        fm.push_str(&format!("source: {}\n", doc::scalar(&source)));
+        if let Some(l) = &last_source {
+            fm.push_str(&format!("last_source: {}\n", doc::scalar(l)));
+        }
+        fm.push_str(&format!("updated: {now}\nschema: {}\n", doc::SCHEMA));
+        // validate what we are about to write
+        let parsed = doc::parse(&doc::render(&fm, "x\n"));
+        let fmv = parsed
+            .fm
+            .ok_or_else(|| Error::Invalid(parsed.error.unwrap_or_default()))?;
+        let problems = crate::schema::validate(crate::schema::DocType::Skill, &fmv);
+        if !problems.is_empty() {
+            return Err(Error::Invalid(format!(
+                "skill front matter: {}",
+                problems.join("; ")
+            )));
+        }
+        let content = doc::render(&fm, &format!("{}\n", body.trim().trim_end()));
+        let hash = write_atomic(&abs, content.as_bytes(), &expect)?;
+        let _ = self.index_path(&rel);
+        Ok(SkillWriteResult {
+            path: rel,
+            name,
+            hash,
+            created: was_new,
+        })
+    }
+
+    /// Delete `skills/<name>/SKILL.md`. The folder is removed only if nothing else is in it; resource
+    /// files are never deleted. With `expected_hash`, refuses if the file changed since it was read.
+    pub fn delete_skill(
+        &self,
+        name: &str,
+        expected_hash: Option<&str>,
+    ) -> Result<SkillDeleteResult> {
+        let name = name.trim().trim_start_matches("skills/");
+        Self::skill_name_ok(name)?;
+        let rel = format!("skills/{name}/SKILL.md");
+        self.refuse_symlinks(&rel)?;
+        let abs = self.abs(&rel);
+        let _g = self.lock()?;
+        let bytes = fs::read(&abs).map_err(|e| {
+            if e.kind() == std::io::ErrorKind::NotFound {
+                Error::NotFound(rel.clone())
+            } else {
+                e.into()
+            }
+        })?;
+        if let Some(h) = expected_hash {
+            if h != hash_bytes(&bytes) {
+                return Err(Error::Conflict(rel));
+            }
+        }
+        fs::remove_file(&abs)?;
+        let dir = abs.parent().unwrap().to_path_buf();
+        let kept = self.skill_resources(name);
+        let removed_dir = kept.is_empty() && fs::remove_dir(&dir).is_ok();
+        let _ = self.index_path(&rel);
+        Ok(SkillDeleteResult {
+            path: rel,
+            name: name.to_string(),
+            deleted: true,
+            removed_dir,
+            kept_resources: kept,
+        })
     }
 
     // ---- scaffolding for `musterbook add skill|routine` ---------------------------------------

@@ -125,6 +125,8 @@ fn full_session_over_stdio() {
             "memory.append",
             "skills.list",
             "skills.read",
+            "skills.write",
+            "skills.delete",
             "memory.import_preview"
         ]
     );
@@ -333,4 +335,156 @@ fn watcher_in_server_keeps_index_fresh_for_external_edits() {
     );
     let _ = child.kill();
     let _ = child.wait();
+}
+
+#[test]
+fn skills_write_update_delete_over_stdio() {
+    let (_d, s) = store();
+    let mut c = Client::spawn(&s.root, &[]);
+    let init = c.init("2025-06-18");
+
+    // annotations: write is not read-only, delete is destructive
+    let list = c.rpc("tools/list", json!({}));
+    let tool = |n: &str| -> Value {
+        list["result"]["tools"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|t| t["name"] == n)
+            .unwrap()
+            .clone()
+    };
+    assert_eq!(tool("skills.write")["annotations"]["readOnlyHint"], false);
+    assert_eq!(
+        tool("skills.write")["annotations"]["destructiveHint"],
+        false
+    );
+    assert_eq!(
+        tool("skills.delete")["annotations"]["destructiveHint"],
+        true
+    );
+    assert!(init["result"]["instructions"]
+        .as_str()
+        .unwrap()
+        .contains("skills.write"));
+
+    let (_, l) = c.tool("skills.list", json!({}));
+    assert_eq!(l["count"], 0);
+
+    // create
+    let (err, w) = c.tool(
+        "skills.write",
+        json!({"name":"split-check","description":"Split a restaurant check fairly","body":"# Split check\n\n1. Add tax and tip.\n2. Divide by diners.","tags":["money"],"source":"conv_abc123"}),
+    );
+    assert!(!err, "{w}");
+    assert_eq!(w["path"], "skills/split-check/SKILL.md");
+    assert_eq!(w["created"], true);
+    let h1 = w["hash"].as_str().unwrap().to_string();
+
+    // list shows it, read returns the same hash
+    let (_, l) = c.tool("skills.list", json!({}));
+    assert_eq!(l["count"], 1);
+    assert_eq!(l["skills"][0]["name"], "split-check");
+    let (_, r) = c.tool("skills.read", json!({"name":"split-check"}));
+    assert_eq!(r["hash"], h1);
+    assert_eq!(r["front_matter"]["schema"], 1);
+    assert_eq!(r["front_matter"]["source"], "conv_abc123");
+    assert!(r["body"].as_str().unwrap().contains("Divide by diners"));
+    // it is searchable in the skills corpus
+    let (_, sr) = c.tool("memory.search", json!({"query":"diners","scope":"skills"}));
+    assert_eq!(sr["count"], 1);
+
+    // refuse overwrite without overwrite
+    let (err, e) = c.tool(
+        "skills.write",
+        json!({"name":"split-check","description":"d","body":"x"}),
+    );
+    assert!(err);
+    assert_eq!(e["error"], "exists");
+
+    // update with hash
+    let (err, w2) = c.tool(
+        "skills.write",
+        json!({"name":"split-check","description":"Split a check fairly","body":"v2 body","overwrite":true,"expected_hash":h1}),
+    );
+    assert!(!err, "{w2}");
+    assert_eq!(w2["created"], false);
+    let h2 = w2["hash"].as_str().unwrap().to_string();
+    assert_ne!(h1, h2);
+    let (_, r) = c.tool("skills.read", json!({"name":"split-check"}));
+    assert_eq!(r["front_matter"]["source"], "conv_abc123");
+    assert_eq!(r["front_matter"]["last_source"], "mcp:claude-desktop");
+
+    // stale hash conflicts, on write and on delete
+    let (err, e) = c.tool(
+        "skills.write",
+        json!({"name":"split-check","description":"d","body":"v3","overwrite":true,"expected_hash":h1}),
+    );
+    assert!(err);
+    assert_eq!(e["error"], "conflict");
+    let (err, e) = c.tool(
+        "skills.delete",
+        json!({"name":"split-check","expected_hash":h1}),
+    );
+    assert!(err);
+    assert_eq!(e["error"], "conflict");
+
+    // invalid names
+    for bad in ["Split Check", "../evil", "a/b", ""] {
+        let (err, e) = c.tool(
+            "skills.write",
+            json!({"name":bad,"description":"d","body":"x"}),
+        );
+        assert!(err, "{bad}");
+        assert_eq!(e["error"], "invalid", "{bad}");
+    }
+    assert!(!s.root.join("evil").exists());
+
+    // secret refusal
+    let key = format!("{}{}", "gh", "p_abcdefghijklmnopqrstuvwxyz0123456789");
+    let (err, e) = c.tool(
+        "skills.write",
+        json!({"name":"leaky","description":"d","body":format!("token {key}")}),
+    );
+    assert!(err);
+    assert_eq!(e["error"], "secret_refused");
+    assert!(!s.root.join("skills/leaky").exists());
+
+    // a body that is a whole SKILL.md is merged, not double-wrapped
+    let doc = "---\nname: tip-calc\ndescription: Work out a tip\ntools: [musterbook.memory.search]\n---\n# Tip\n\nMultiply by 0.2.\n";
+    let (err, w) = c.tool("skills.write", json!({"body": doc}));
+    assert!(!err, "{w}");
+    let text = std::fs::read_to_string(s.root.join("skills/tip-calc/SKILL.md")).unwrap();
+    assert_eq!(text.matches("\n---\n").count(), 1, "{text}");
+    assert!(text.starts_with("---\nname: tip-calc\ndescription: Work out a tip\n"));
+    assert!(text.contains("tools: [musterbook.memory.search]"));
+    assert!(text.ends_with("---\n# Tip\n\nMultiply by 0.2.\n"));
+    // name mismatch with embedded front matter is refused
+    let (err, e) = c.tool("skills.write", json!({"name":"other","body": doc}));
+    assert!(err);
+    assert_eq!(e["error"], "invalid");
+
+    // delete keeps resource files and reports them
+    std::fs::write(s.root.join("skills/split-check/notes.txt"), "keep").unwrap();
+    let (err, d) = c.tool(
+        "skills.delete",
+        json!({"name":"split-check","expected_hash":h2}),
+    );
+    assert!(!err, "{d}");
+    assert_eq!(d["removed_dir"], false);
+    assert_eq!(d["kept_resources"], json!(["notes.txt"]));
+    assert!(s.root.join("skills/split-check/notes.txt").exists());
+    let (_, l) = c.tool("skills.list", json!({}));
+    assert_eq!(l["count"], 1);
+    let (_, sr) = c.tool("memory.search", json!({"query":"diners","scope":"skills"}));
+    assert_eq!(sr["count"], 0);
+
+    // delete of an empty folder removes it; missing skill is not_found
+    let (err, d) = c.tool("skills.delete", json!({"name":"tip-calc"}));
+    assert!(!err);
+    assert_eq!(d["removed_dir"], true);
+    assert!(!s.root.join("skills/tip-calc").exists());
+    let (err, e) = c.tool("skills.delete", json!({"name":"tip-calc"}));
+    assert!(err);
+    assert_eq!(e["error"], "not_found");
 }
