@@ -11,6 +11,8 @@ cargo fmt --all --check
 cargo clippy --all-targets -- -D warnings
 ```
 
+CI runs these on Linux only (GitHub's Mac runners were a bottleneck), so run them on a Mac too before merging.
+
 Rust 1.91 or newer. SQLite is bundled, so no system libraries are needed.
 
 ## Guidelines

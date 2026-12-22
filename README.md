@@ -389,7 +389,7 @@ cargo fmt --all --check
 cargo clippy --all-targets -- -D warnings
 ```
 
-CI runs the same checks on macOS and Linux. Release binaries are built by `.github/workflows/release.yml` when a `v*` tag is pushed. The README screenshots are regenerated from the real binary by `python3 scripts/readme-shots.py` (needs Google Chrome and ImageMagick). See [CONTRIBUTING.md](CONTRIBUTING.md) and [CHANGELOG.md](CHANGELOG.md).
+CI runs the same checks on Linux; run them on a Mac too before merging. Release binaries are built by `.github/workflows/release.yml` when a `v*` tag is pushed. The README screenshots are regenerated from the real binary by `python3 scripts/readme-shots.py` (needs Google Chrome and ImageMagick). See [CONTRIBUTING.md](CONTRIBUTING.md) and [CHANGELOG.md](CHANGELOG.md).
 
 Design notes and contract details are in [DESIGN.md](DESIGN.md).
 
