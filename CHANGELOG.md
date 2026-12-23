@@ -8,6 +8,8 @@ All notable changes to Musterbook are recorded here. The format follows
 
 ### Added
 
+- MCP tool `memory.delete`, so an agent can forget a note when the user asks, by id or path, with
+  `expected_hash`. Only notes under `memory/`.
 - MCP tools `skills.write` and `skills.delete`, so an agent can save, update and delete skills
   (`skills/<name>/SKILL.md`) instead of falling back to a memory note. Same safety rules as
   `memory.write`: atomic, never overwrites unless asked, `expected_hash`, secret refusal, schema

@@ -112,6 +112,12 @@ pub struct SkillWriteResult {
 }
 
 #[derive(Debug, Clone, Serialize)]
+pub struct MemoryDeleteResult {
+    pub path: String,
+    pub deleted: bool,
+}
+
+#[derive(Debug, Clone, Serialize)]
 pub struct SkillDeleteResult {
     pub path: String,
     pub name: String,
@@ -1181,6 +1187,47 @@ impl Store {
             deleted: true,
             removed_dir,
             kept_resources: kept,
+        })
+    }
+
+    /// Delete one note under `memory/`, by id or path. With `expected_hash`, refuses if the file
+    /// changed since it was read.
+    pub fn delete_memory(
+        &self,
+        key: &str,
+        expected_hash: Option<&str>,
+    ) -> Result<MemoryDeleteResult> {
+        let rel = if key.starts_with("mem_") {
+            self.sync_index()?;
+            self.index()?
+                .path_for_id(key)?
+                .ok_or_else(|| Error::NotFound(key.to_string()))?
+        } else {
+            self.resolve("memory", key, false)?
+        };
+        if !rel.starts_with("memory/") {
+            return Err(Error::InvalidPath(format!("{rel} is not under memory/")));
+        }
+        self.refuse_symlinks(&rel)?;
+        let abs = self.abs(&rel);
+        let _g = self.lock()?;
+        let bytes = fs::read(&abs).map_err(|e| {
+            if e.kind() == std::io::ErrorKind::NotFound {
+                Error::NotFound(rel.clone())
+            } else {
+                e.into()
+            }
+        })?;
+        if let Some(h) = expected_hash {
+            if h != hash_bytes(&bytes) {
+                return Err(Error::Conflict(rel));
+            }
+        }
+        fs::remove_file(&abs)?;
+        let _ = self.index_path(&rel);
+        Ok(MemoryDeleteResult {
+            path: rel,
+            deleted: true,
         })
     }
 

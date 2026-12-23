@@ -113,6 +113,7 @@ stdio, newline-delimited JSON-RPC 2.0, protocol **2025-06-18** (also answers 202
 | `skills.list` | none | `{count, skills:[{name,description,path,tools?,approvals?,policy?}]}` |
 | `skills.read` | `name` | `{path, front_matter, body, hash, resources:[…]}` |
 | `skills.write` | `name?` (kebab-case; may come from `body`'s front matter), `description?`, `body` (instructions, or a whole SKILL.md whose front matter is merged), `version?`, `tags?`, `tools?`, `approvals?`, `policy?`, `source?`, `overwrite?`, `expected_hash?` | `{path, name, hash, created}`. Same rules as `memory.write`: atomic, create-only unless `overwrite`, `expected_hash` compare-and-swap, secret refusal; front matter is validated against the skill schema. On overwrite `source` is kept and the editor goes to `last_source`. Other files in the skill folder are untouched. |
+| `memory.delete` | `id` \| `path`, `expected_hash?` | `{path, deleted}`. One note under `memory/`. Marked destructive. |
 | `skills.delete` | `name`, `expected_hash?` | `{path, name, deleted, removed_dir, kept_resources}`. Deletes `SKILL.md` only; the folder goes only if empty. Marked destructive. |
 | `memory.import_preview` | `plan?` (imp_ id, default latest), `include_diffs?`, `limit?` (≤200) | `{plan, adapter, counts, total, items:[{id,class,title,origin,target,matches?,diff?,preview?,findings?}]}`. Read-only view of a plan staged by the CLI (§13). It cannot create a plan, read other files or apply one. |
 

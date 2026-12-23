@@ -259,6 +259,7 @@ Global option: `--root <DIR>` sets the Musterbook root for any command.
 | `memory.read` | `id` or `path` | Front matter, body and content `hash` of one note (also reads `routines/` and `plans/` paths) |
 | `memory.write` | `title`, `body`, `path?`, `kind?`, `tags?`, `links?`, `confidence?`, `repo?`, `source?`, `overwrite?`, `expected_hash?` | Create a note, or replace one with `overwrite: true` |
 | `memory.append` | `text`, `id` or `path`, `source?`, `expected_hash?` | Add text to the end of a note without changing its original `source` |
+| `memory.delete` | `id` or `path`, `expected_hash?` | Delete one note under `memory/` |
 | `skills.list` | none | List skills with name, description and optional `tools`, `approvals` and `policy` |
 | `skills.read` | `name` | Read a skill's `SKILL.md` and list its resource files |
 | `skills.write` | `name?`, `description?`, `body`, `version?`, `tags?`, `tools?`, `approvals?`, `policy?`, `source?`, `overwrite?`, `expected_hash?` | Create a skill at `skills/<name>/SKILL.md`, or replace one with `overwrite: true` (pass `expected_hash` from `skills.read`). `body` may be a whole `SKILL.md`; its front matter is merged, not nested; `name` and `description` may come from it. On overwrite, keys you do not set (tools, approvals, policy, unknown keys) are kept |
@@ -334,7 +335,7 @@ Applying is a human step: it asks `proceed? [y/N]`, and there is no MCP tool tha
 
 ## Agent skill
 
-Musterbook bundles a skill, `skills/musterbook/SKILL.md`, that teaches an agent to search and read memory and skills through the MCP server at the start of a task and whenever context is missing, and to write or append only when you explicitly ask or approve. Its `approvals` ask before `musterbook.memory.write`, `musterbook.memory.append`, `musterbook.skills.write` and `musterbook.skills.delete`. The MCP server's `initialize` response carries a short version of the same rules in `instructions`.
+Musterbook bundles a skill, `skills/musterbook/SKILL.md`, that teaches an agent to search and read memory and skills through the MCP server at the start of a task and whenever context is missing, and to write or append only when you explicitly ask or approve. Its `approvals` ask before `musterbook.memory.write`, `musterbook.memory.append`, `musterbook.memory.delete`, `musterbook.skills.write` and `musterbook.skills.delete`. The MCP server's `initialize` response carries a short version of the same rules in `instructions`.
 
 ```sh
 musterbook skill install --target claude-code

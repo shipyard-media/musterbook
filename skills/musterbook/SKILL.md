@@ -1,8 +1,8 @@
 ---
 name: musterbook
 description: Use the Musterbook memory and skills store over MCP. Search and read it at the start of a task and whenever context is missing (preferences, past decisions, project facts, existing skills). Write or append only when the user explicitly asks or approves.
-tools: [musterbook.memory.search, musterbook.memory.read, musterbook.skills.list, musterbook.skills.read, musterbook.memory.import_preview, musterbook.memory.write, musterbook.memory.append, musterbook.skills.write, musterbook.skills.delete]
-approvals: [musterbook.memory.write=ask, musterbook.memory.append=ask, musterbook.skills.write=ask, musterbook.skills.delete=ask]
+tools: [musterbook.memory.search, musterbook.memory.read, musterbook.skills.list, musterbook.skills.read, musterbook.memory.import_preview, musterbook.memory.write, musterbook.memory.append, musterbook.memory.delete, musterbook.skills.write, musterbook.skills.delete]
+approvals: [musterbook.memory.write=ask, musterbook.memory.append=ask, musterbook.memory.delete=ask, musterbook.skills.write=ask, musterbook.skills.delete=ask]
 version: 1.0.0
 tags: [memory, skills]
 schema: 1
@@ -33,7 +33,7 @@ When the user asks to remember, save, update or delete something *as a skill* (a
 
 ## Write only when asked
 
-`memory.write` and `memory.append` change the user's files. Require an explicit go-ahead first:
+`memory.write`, `memory.append` and `memory.delete` change the user's files. Require an explicit go-ahead first:
 
 - The user said to remember, save, note, add or update something, or
 - you proposed a specific note ("Want me to save: ...?") and the user agreed.
@@ -47,6 +47,7 @@ When you do write:
 3. Set `source` to your run id (`run_...`) or conversation id (`conv_...`) if you have one. If you have neither, leave it out and the server records `mcp:<client>`. Use `user` only for something the user stated directly.
 4. Never pass `overwrite: true` unless the user asked you to replace that note, and then also pass `expected_hash`.
 5. Report the path you wrote.
+6. When the user asks to forget something, find the note and `memory.delete` it (pass `expected_hash`). If the note also holds things they want kept, `memory.write` it with `overwrite: true` without the part they named.
 
 ## Never store secrets
 

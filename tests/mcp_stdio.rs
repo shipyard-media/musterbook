@@ -123,6 +123,7 @@ fn full_session_over_stdio() {
             "memory.read",
             "memory.write",
             "memory.append",
+            "memory.delete",
             "skills.list",
             "skills.read",
             "skills.write",
@@ -242,7 +243,7 @@ fn full_session_over_stdio() {
     // protocol errors
     assert_eq!(c.rpc("nope/nothing", json!({}))["error"]["code"], -32601);
     assert_eq!(
-        c.rpc("tools/call", json!({"name":"memory.delete","arguments":{}}))["error"]["code"],
+        c.rpc("tools/call", json!({"name":"memory.nope","arguments":{}}))["error"]["code"],
         -32602
     );
     assert_eq!(c.raw("{not json").unwrap()["error"]["code"], -32700);
@@ -549,6 +550,50 @@ fn skills_write_update_delete_over_stdio() {
     let (err, e) = c.tool("skills.delete", json!({"name":"tip-calc"}));
     assert!(err);
     assert_eq!(e["error"], "not_found");
+}
+
+#[test]
+fn memory_delete_forgets_one_note_and_nothing_outside_memory() {
+    let (_d, s) = store();
+    let mut c = Client::spawn(&s.root, &[]);
+    c.init("2025-06-18");
+    let (err, w) = c.tool(
+        "memory.write",
+        json!({"title":"Boat word","body":"The boat word is bluefin."}),
+    );
+    assert!(!err, "{w}");
+    let (_, r) = c.tool("memory.read", json!({"path": w["path"]}));
+    let hash = r["hash"].as_str().unwrap().to_string();
+    let abs = s.root.join(w["path"].as_str().unwrap());
+    assert!(abs.exists());
+
+    // a stale hash, a missing note and a path outside memory/ are refused
+    let (err, e) = c.tool(
+        "memory.delete",
+        json!({"path": w["path"], "expected_hash": "nope"}),
+    );
+    assert!(err);
+    assert_eq!(e["error"], "conflict");
+    let (err, e) = c.tool("memory.delete", json!({"path": "missing.md"}));
+    assert!(err);
+    assert_eq!(e["error"], "not_found");
+    let (err, _) = c.tool("memory.delete", json!({"path": "../AGENTS.md"}));
+    assert!(err);
+    let (err, e) = c.tool("memory.delete", json!({}));
+    assert!(err);
+    assert_eq!(e["error"], "invalid");
+    assert!(abs.exists());
+
+    // by id, and it stops coming up at once
+    let (err, d) = c.tool(
+        "memory.delete",
+        json!({"id": r["front_matter"]["id"], "expected_hash": hash}),
+    );
+    assert!(!err, "{d}");
+    assert_eq!(d["deleted"], true);
+    assert!(!abs.exists());
+    let (_, sr) = c.tool("memory.search", json!({"query": "bluefin"}));
+    assert_eq!(sr["count"], 0);
 }
 
 #[test]
