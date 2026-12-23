@@ -278,6 +278,7 @@ fn bundled_skill_is_a_valid_musterbook_skill() {
         [
             "musterbook.memory.write=ask",
             "musterbook.memory.append=ask",
+            "musterbook.memory.delete=ask",
             "musterbook.skills.write=ask",
             "musterbook.skills.delete=ask"
         ]

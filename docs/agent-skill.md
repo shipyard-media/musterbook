@@ -6,8 +6,8 @@
 ---
 name: musterbook
 description: Use the Musterbook memory and skills store over MCP. Search and read it at the start of a task ...
-tools: [musterbook.memory.search, musterbook.memory.read, musterbook.skills.list, musterbook.skills.read, musterbook.memory.import_preview, musterbook.memory.write, musterbook.memory.append, musterbook.skills.write, musterbook.skills.delete]
-approvals: [musterbook.memory.write=ask, musterbook.memory.append=ask, musterbook.skills.write=ask, musterbook.skills.delete=ask]
+tools: [musterbook.memory.search, musterbook.memory.read, musterbook.skills.list, musterbook.skills.read, musterbook.memory.import_preview, musterbook.memory.write, musterbook.memory.append, musterbook.memory.delete, musterbook.skills.write, musterbook.skills.delete]
+approvals: [musterbook.memory.write=ask, musterbook.memory.append=ask, musterbook.memory.delete=ask, musterbook.skills.write=ask, musterbook.skills.delete=ask]
 schema: 1
 ---
 ```
