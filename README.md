@@ -257,8 +257,9 @@ Global option: `--root <DIR>` sets the Musterbook root for any command.
 |---|---|---|
 | `memory.search` | `query`, `scope?`, `kind?`, `tag?`, `repo?`, `limit?` (≤ 50) | Ranked full-text search with snippets; returns the best matching section per file. Scoped to the repository around the server's working folder (or `repo`) plus global notes; `repo: "all"` searches everything |
 | `memory.read` | `id` or `path` | Front matter, body and content `hash` of one note (also reads `routines/` and `plans/` paths) |
-| `memory.write` | `title`, `body`, `path?`, `kind?`, `tags?`, `links?`, `confidence?`, `repo?`, `source?`, `overwrite?`, `expected_hash?` | Create a note, or replace one with `overwrite: true` |
+| `memory.write` | `title`, `body`, `path?`, `kind?`, `tags?`, `links?`, `confidence?`, `repo?`, `source?`, `overwrite?`, `expected_hash?`, `id?` | Create a note, or replace one with `overwrite: true`. With `id` too, change that note in place and keep every front matter key you do not set |
 | `memory.append` | `text`, `id` or `path`, `source?`, `expected_hash?` | Add text to the end of a note without changing its original `source` |
+| `memory.list` | `limit?` (≤ 5000) | Every note under `memory/`, newest first: title, kind, agent, source, dates and how it begins |
 | `memory.delete` | `id` or `path`, `expected_hash?` | Delete one note under `memory/` |
 | `skills.list` | none | List skills with name, description and optional `tools`, `approvals` and `policy` |
 | `skills.read` | `name` | Read a skill's `SKILL.md` and list its resource files |

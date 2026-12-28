@@ -8,6 +8,10 @@ All notable changes to Musterbook are recorded here. The format follows
 
 ### Added
 
+- MCP tool `memory.list`: every note under `memory/`, newest first, with its title, kind, agent, source,
+  dates and how it begins, so an app can show what is kept.
+- `memory.write` takes `id` with `overwrite`, to change a note where it is. Its place, tags, `source` and
+  every other key the request doesn't set stay, and a person's own change leaves `agent` as it was.
 - MCP tool `memory.delete`, so an agent can forget a note when the user asks, by id or path, with
   `expected_hash`. Only notes under `memory/`.
 - MCP tools `skills.write` and `skills.delete`, so an agent can save, update and delete skills

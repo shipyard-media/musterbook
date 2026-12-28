@@ -41,6 +41,9 @@ pub struct Store {
 
 #[derive(Debug, Clone, Default)]
 pub struct WriteReq {
+    /// Change this existing note in place (a `mem_` id, or its path) instead of creating or
+    /// replacing one. Needs `overwrite`.
+    pub id: Option<String>,
     /// Path relative to memory/ (e.g. "projects/exeat.md"). Derived from the title when None.
     pub path: Option<String>,
     pub title: String,
@@ -111,6 +114,24 @@ pub struct SkillWriteResult {
     pub created: bool,
 }
 
+/// One note as `memory.list` tells it.
+#[derive(Debug, Clone, Serialize)]
+pub struct NoteSummary {
+    /// Null for a note written by hand without front matter.
+    pub id: Option<String>,
+    pub path: String,
+    pub title: String,
+    pub kind: String,
+    pub agent: Option<String>,
+    pub source: Option<String>,
+    pub repo: Option<String>,
+    pub created: Option<String>,
+    /// From the front matter, or else when the file last changed.
+    pub updated: Option<String>,
+    /// How the note begins, on one line, without a heading that repeats the title.
+    pub preview: String,
+}
+
 #[derive(Debug, Clone, Serialize)]
 pub struct MemoryDeleteResult {
     pub path: String,
@@ -139,6 +160,15 @@ pub fn check_source(s: &str) -> Result<()> {
             "source {s:?} must be a conv_/run_/tc_ id, user, cli, mcp:<client> or import:<what>"
         )))
     }
+}
+
+/// When a note without front matter was made, as far as the file says.
+fn created_from(abs: &Path, now: &str) -> String {
+    fs::metadata(abs)
+        .ok()
+        .and_then(|m| m.modified().ok())
+        .map(crate::ts::local_string)
+        .unwrap_or_else(|| now.to_string())
 }
 
 pub fn now_ts() -> String {
@@ -583,6 +613,9 @@ impl Store {
     /// Create (or, with `overwrite`, replace) a memory file. Atomic; never overwrites by default.
     pub fn write_memory(&self, r: &WriteReq) -> Result<WriteResult> {
         self.validate_req(r)?;
+        if let Some(key) = &r.id {
+            return self.change_memory(key, r);
+        }
         let name = r.path.clone().unwrap_or_else(|| doc::slug(&r.title));
         let rel = self.resolve("memory", &name, true)?;
         let abs = self.abs(&rel);
@@ -667,6 +700,154 @@ impl Store {
             id,
             hash,
             created: was_new,
+        })
+    }
+
+    /// Every note under `memory/`, newest first.
+    pub fn list_memory(&self) -> Vec<NoteSummary> {
+        let mut out: Vec<(i64, NoteSummary)> = Vec::new();
+        for rel in self.scan() {
+            if !rel.starts_with("memory/") {
+                continue;
+            }
+            let abs = self.abs(&rel);
+            // Gone since the scan, or not readable: the rest are still listed.
+            let Ok(bytes) = fs::read(&abs) else { continue };
+            let text = String::from_utf8_lossy(&bytes);
+            let a = doc::analyze(&rel, &text);
+            let p = doc::parse(&text);
+            let fm = p.fm.unwrap_or(Value::Null);
+            let s = |k: &str| fm[k].as_str().map(String::from);
+            let updated = a.updated.or_else(|| s("created")).or_else(|| {
+                let t = fs::metadata(&abs).ok()?.modified().ok()?;
+                Some(crate::ts::local_string(t))
+            });
+            let at = updated
+                .as_deref()
+                .and_then(crate::ts::parse_rfc3339)
+                .map_or(0, |t| t.unix_timestamp());
+            let note = NoteSummary {
+                id: s("id").filter(|i| i.starts_with("mem_")),
+                kind: a.kind.unwrap_or_else(|| "fact".into()),
+                agent: s("agent"),
+                source: s("source"),
+                repo: s("repo"),
+                created: s("created"),
+                updated,
+                preview: doc::preview(&p.body, &a.title),
+                title: a.title,
+                path: rel,
+            };
+            out.push((at, note));
+        }
+        out.sort_by(|(a, x), (b, y)| b.cmp(a).then_with(|| x.path.cmp(&y.path)));
+        out.into_iter().map(|(_, n)| n).collect()
+    }
+
+    /// `memory/...` for a key that is a `mem_` id or a path.
+    fn memory_rel(&self, key: &str) -> Result<String> {
+        let rel = if key.starts_with("mem_") {
+            self.sync_index()?;
+            self.index()?
+                .path_for_id(key)?
+                .ok_or_else(|| Error::NotFound(key.to_string()))?
+        } else {
+            self.resolve("memory", key, false)?
+        };
+        if !rel.starts_with("memory/") {
+            return Err(Error::InvalidPath(format!("{rel} is not under memory/")));
+        }
+        self.refuse_symlinks(&rel)?;
+        Ok(rel)
+    }
+
+    /// New words for a note that exists. Its path, id, `source` and every front matter key the
+    /// request doesn't set stay; `last_source` says who changed it. A person's own change
+    /// (`source: user`) leaves `agent` as it was, so the note still says where it came from.
+    fn change_memory(&self, key: &str, r: &WriteReq) -> Result<WriteResult> {
+        let rel = self.memory_rel(key)?;
+        if !r.overwrite {
+            return Err(Error::Exists(rel));
+        }
+        let abs = self.abs(&rel);
+        let _g = self.lock()?;
+        let bytes = fs::read(&abs).map_err(|e| {
+            if e.kind() == std::io::ErrorKind::NotFound {
+                Error::NotFound(rel.clone())
+            } else {
+                e.into()
+            }
+        })?;
+        let cur = hash_bytes(&bytes);
+        if r.expected_hash.as_ref().is_some_and(|h| *h != cur) {
+            return Err(Error::Conflict(rel));
+        }
+        let p = doc::parse(&String::from_utf8_lossy(&bytes));
+        if let Some(e) = &p.error {
+            return Err(Error::Invalid(format!(
+                "{rel}: {e}; fix it before changing it"
+            )));
+        }
+        let fm = p.fm.clone().unwrap_or(Value::Null);
+        if let Some(n) = fm["schema"].as_i64().filter(|n| *n > doc::SCHEMA) {
+            return Err(Error::FutureSchema(rel, n));
+        }
+        let now = now_ts();
+        let source = r.source.trim();
+        let mut set: Vec<(&str, String)> = vec![
+            ("updated", now.clone()),
+            ("last_source", doc::scalar(source)),
+        ];
+        if fm["title"].as_str() != Some(r.title.trim()) {
+            set.push(("title", doc::scalar(r.title.trim())));
+        }
+        if let Some(k) = &r.kind {
+            set.push(("kind", k.clone()));
+        }
+        if !r.tags.is_empty() {
+            set.push(("tags", doc::flow_list(&r.tags)));
+        }
+        if !r.links.is_empty() {
+            set.push(("links", doc::flow_list(&r.links)));
+        }
+        if let Some(c) = &r.confidence {
+            set.push(("confidence", c.clone()));
+        }
+        if let Some(x) = &r.repo {
+            set.push(("repo", doc::scalar(&crate::repo::normalize(x))));
+        }
+        if let Some(a) = r.agent.as_ref().filter(|_| source != "user") {
+            set.push(("agent", doc::scalar(a)));
+        }
+        let id = fm["id"]
+            .as_str()
+            .map(String::from)
+            .unwrap_or_else(|| format!("mem_{}", ulid::Ulid::generate()));
+        let raw = match &p.raw_fm {
+            Some(raw) => raw.clone(),
+            None => format!("title: {}\nkind: fact\n", doc::scalar(r.title.trim())),
+        };
+        let raw = doc::edit_keys(
+            &raw,
+            &set,
+            &[
+                ("source", doc::scalar(source)),
+                ("created", created_from(&abs, &now)),
+                ("id", id.clone()),
+                ("schema", doc::SCHEMA.to_string()),
+            ],
+        );
+        let content = doc::render(&raw, &format!("{}\n", r.body.trim_end()));
+        if let Some(e) = doc::parse(&content).error {
+            return Err(Error::Invalid(format!("{rel}: {e}")));
+        }
+        let hash = write_atomic(&abs, content.as_bytes(), &Expect::Hash(cur))?;
+        let _ = self.index_path(&rel);
+        Ok(WriteResult {
+            path: rel,
+            id,
+            hash,
+            created: false,
         })
     }
 
@@ -767,11 +948,7 @@ impl Store {
                         .unwrap_or("note")
                         .to_string();
                     let title = doc::first_h1(&p.body).unwrap_or(stem);
-                    let created = fs::metadata(&abs)
-                        .ok()
-                        .and_then(|m| m.modified().ok())
-                        .map(crate::ts::local_string)
-                        .unwrap_or_else(|| now.clone());
+                    let created = created_from(&abs, &now);
                     let mut fm = format!(
                         "title: {}\nkind: fact\nsource: {}\ncreated: {created}\n",
                         doc::scalar(&title),
@@ -1197,18 +1374,7 @@ impl Store {
         key: &str,
         expected_hash: Option<&str>,
     ) -> Result<MemoryDeleteResult> {
-        let rel = if key.starts_with("mem_") {
-            self.sync_index()?;
-            self.index()?
-                .path_for_id(key)?
-                .ok_or_else(|| Error::NotFound(key.to_string()))?
-        } else {
-            self.resolve("memory", key, false)?
-        };
-        if !rel.starts_with("memory/") {
-            return Err(Error::InvalidPath(format!("{rel} is not under memory/")));
-        }
-        self.refuse_symlinks(&rel)?;
+        let rel = self.memory_rel(key)?;
         let abs = self.abs(&rel);
         let _g = self.lock()?;
         let bytes = fs::read(&abs).map_err(|e| {
