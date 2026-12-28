@@ -1,7 +1,7 @@
 ---
 name: musterbook
 description: Use the Musterbook memory and skills store over MCP. Search and read it at the start of a task and whenever context is missing (preferences, past decisions, project facts, existing skills). Write or append only when the user explicitly asks or approves.
-tools: [musterbook.memory.search, musterbook.memory.read, musterbook.skills.list, musterbook.skills.read, musterbook.memory.import_preview, musterbook.memory.write, musterbook.memory.append, musterbook.memory.delete, musterbook.skills.write, musterbook.skills.delete]
+tools: [musterbook.memory.search, musterbook.memory.read, musterbook.memory.list, musterbook.skills.list, musterbook.skills.read, musterbook.memory.import_preview, musterbook.memory.write, musterbook.memory.append, musterbook.memory.delete, musterbook.skills.write, musterbook.skills.delete]
 approvals: [musterbook.memory.write=ask, musterbook.memory.append=ask, musterbook.memory.delete=ask, musterbook.skills.write=ask, musterbook.skills.delete=ask]
 version: 1.0.0
 tags: [memory, skills]

@@ -108,7 +108,8 @@ stdio, newline-delimited JSON-RPC 2.0, protocol **2025-06-18** (also answers 202
 |---|---|---|
 | `memory.search` | `query`, `scope` (memory\|skills\|routines\|plans\|all, default memory), `kind?`, `tag?`, `limit?` (≤50) | `{count, results:[{path,id,kind,title,heading,snippet,score,updated,corpus}]}` |
 | `memory.read` | `id` or `path` (memory/, routines/, plans/) | `{path, front_matter, body, hash, parse_error}` |
-| `memory.write` | `title`, `body`, `path?`, `kind?`, `tags?`, `links?`, `confidence?`, `source?`, `overwrite?`, `expected_hash?` | `{path, id, hash, created}` |
+| `memory.write` | `title`, `body`, `path?`, `kind?`, `tags?`, `links?`, `confidence?`, `source?`, `overwrite?`, `expected_hash?`, `id?` | `{path, id, hash, created}`. `id` (with `overwrite`) changes that note where it is: `source`, `created` and every key not set stay, `last_source` says who changed it, and `source: user` leaves `agent` alone |
+| `memory.list` | `limit?` (≤5000, default 100) | `{count, notes:[{id,path,title,kind,agent,source,repo,created,updated,preview}]}`, newest first, read from the files. `id` is null for a note without front matter |
 | `memory.append` | `id` or `path`, `text`, `source?`, `expected_hash?` | `{path, hash, front_matter_added}` |
 | `skills.list` | none | `{count, skills:[{name,description,path,tools?,approvals?,policy?}]}` |
 | `skills.read` | `name` | `{path, front_matter, body, hash, resources:[…]}` |

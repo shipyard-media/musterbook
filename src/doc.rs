@@ -213,6 +213,40 @@ pub fn first_h1(body: &str) -> Option<String> {
     None
 }
 
+/// How a note begins, on one line of at most 240 characters, for a list. A first heading that
+/// only repeats the title is left out.
+pub fn preview(body: &str, title: &str) -> String {
+    const MAX: usize = 240;
+    let mut lines = body
+        .lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty())
+        .peekable();
+    if lines
+        .peek()
+        .and_then(|l| l.strip_prefix("# "))
+        .is_some_and(|h| h.trim() == title.trim())
+    {
+        lines.next();
+    }
+    let mut out = String::new();
+    let mut n = 0;
+    for l in lines {
+        if n >= MAX {
+            break;
+        }
+        if n > 0 {
+            out.push(' ');
+            n += 1;
+        }
+        for c in l.chars().take(MAX - n.min(MAX)) {
+            out.push(c);
+            n += 1;
+        }
+    }
+    out
+}
+
 /// Split a Markdown body into (heading, text) chunks of at most ~1200 chars.
 pub fn chunk(body: &str) -> Vec<(String, String)> {
     const MAX: usize = 1200;

@@ -1,6 +1,6 @@
 //! `musterbook mcp`: MCP server over stdio (newline-delimited JSON-RPC 2.0), protocol 2025-06-18
 //! (also answers 2025-03-26 and 2024-11-05). Tools: memory.search, memory.read, memory.write,
-//! memory.append, memory.delete, skills.list, skills.read, skills.write, skills.delete.
+//! memory.append, memory.list, memory.delete, skills.list, skills.read, skills.write, skills.delete.
 use crate::error::Error;
 use crate::index::SearchOpts;
 use crate::store::{SkillWriteReq, Store, WriteReq, CORPORA};
@@ -42,11 +42,12 @@ fn tool_defs() -> Value {
          "id":{"type":"string","description":"mem_... id"},
          "path":{"type":"string","description":"e.g. projects/exeat.md"}},
         "additionalProperties":false}},
-      {"name":"memory.write","title":"Write a note","description":"Create a memory note in memory/. Atomic. Never overwrites unless overwrite=true (then pass expected_hash from memory.read to avoid clobbering a concurrent edit). Sets id, created, updated, source and agent. Refuses content that looks like a secret or key.",
+      {"name":"memory.write","title":"Write a note","description":"Create a memory note in memory/. Atomic. Never overwrites unless overwrite=true (then pass expected_hash from memory.read to avoid clobbering a concurrent edit). Sets id, created, updated, source and agent. To change a note that exists, pass its id with overwrite=true: it keeps its place, tags and where it came from. Refuses content that looks like a secret or key.",
        "annotations": wr,
        "inputSchema":{"type":"object","properties":{
          "title":{"type":"string","maxLength":200},
          "body":{"type":"string","description":"Markdown body."},
+         "id":{"type":"string","description":"With overwrite: change this note in place. A mem_... id, or the path of a note without one."},
          "path":{"type":"string","description":"Relative to memory/. Defaults to a slug of the title."},
          "kind":{"type":"string","enum":["fact","preference","project","person","decision","rule","handoff"],"default":"fact"},
          "tags":{"type":"array","items":{"type":"string"}},
@@ -65,6 +66,11 @@ fn tool_defs() -> Value {
          "source":{"type":"string"},
          "expected_hash":{"type":"string"}},
         "required":["text"],"additionalProperties":false}},
+      {"name":"memory.list","title":"List notes","description":"List the notes in memory/, newest first: id, path, title, kind, agent, source, repo, created, updated and how each begins. Call it when the user asks what you remember or know about them. To find something, use memory.search.",
+       "annotations": ro,
+       "inputSchema":{"type":"object","properties":{
+         "limit":{"type":"integer","minimum":1,"maximum":5000,"default":100}},
+        "additionalProperties":false}},
       {"name":"memory.delete","title":"Forget a note","description":"Delete one note from memory/, by id or path. Only when the user asks to forget, delete or remove something they had saved. When the note also holds things they want kept, use memory.write with overwrite=true instead, leaving out only what they named. Pass expected_hash from memory.read to avoid deleting a concurrent edit.",
        "annotations": ow,
        "inputSchema":{"type":"object","properties":{
@@ -214,6 +220,7 @@ impl Server {
             }
             "memory.write" => {
                 let req = WriteReq {
+                    id: s(a, "id").map(String::from),
                     path: s(a, "path").map(String::from),
                     title: s(a, "title")
                         .ok_or_else(|| Error::Invalid("title is required".into()))?
@@ -249,6 +256,13 @@ impl Server {
                     s(a, "expected_hash"),
                 )?;
                 Ok(serde_json::to_value(r)?)
+            }
+            "memory.list" => {
+                let limit = a.get("limit").and_then(|v| v.as_u64()).unwrap_or(100);
+                let mut notes = self.store.list_memory();
+                let count = notes.len();
+                notes.truncate(limit.clamp(1, 5000) as usize);
+                Ok(json!({"count": count, "notes": notes}))
             }
             "memory.delete" => {
                 let key = s(a, "id")
