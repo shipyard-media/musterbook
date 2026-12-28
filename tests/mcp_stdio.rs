@@ -123,6 +123,7 @@ fn full_session_over_stdio() {
             "memory.read",
             "memory.write",
             "memory.append",
+            "memory.list",
             "memory.delete",
             "skills.list",
             "skills.read",
@@ -594,6 +595,132 @@ fn memory_delete_forgets_one_note_and_nothing_outside_memory() {
     assert!(!abs.exists());
     let (_, sr) = c.tool("memory.search", json!({"query": "bluefin"}));
     assert_eq!(sr["count"], 0);
+}
+
+#[test]
+fn memory_list_tells_every_note_newest_first_and_only_notes() {
+    let (_d, s) = store();
+    let mem = s.root.join("memory");
+    std::fs::create_dir_all(mem.join("people")).unwrap();
+    std::fs::write(
+        mem.join("old.md"),
+        "---\ntitle: Camping pack list\nkind: preference\nagent: planloop\nsource: run_8fa2\nupdated: 2026-01-02T10:00:00-08:00\nid: mem_01JF8QAAAAAAAAAAAAAAAAAAAA\nschema: 1\n---\n# Camping pack list\n\nTwo lamps,\nand the *blue* tent.\n",
+    )
+    .unwrap();
+    std::fs::write(
+        mem.join("people/ana.md"),
+        "---\ntitle: Ana\nkind: person\nagent: claude-code\nsource: mcp:claude-code\nupdated: 2026-01-02T19:00:00Z\nid: mem_01JF8QBBBBBBBBBBBBBBBBBBBB\nschema: 1\n---\nLikes tea.\n",
+    )
+    .unwrap();
+    // by hand, with no front matter: listed, by its heading, as of when the file changed
+    std::fs::write(mem.join("mine.md"), "# Wifi at the cabin\nAsk Jo.\n").unwrap();
+    std::fs::create_dir_all(s.root.join("skills/tip")).unwrap();
+    std::fs::write(
+        s.root.join("skills/tip/SKILL.md"),
+        "---\nname: tip\ndescription: d\n---\nx\n",
+    )
+    .unwrap();
+
+    let mut c = Client::spawn(&s.root, &[]);
+    c.init("2025-06-18");
+    let (err, l) = c.tool("memory.list", json!({}));
+    assert!(!err, "{l}");
+    assert_eq!(l["count"], 3);
+    let titles: Vec<&str> = l["notes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|n| n["title"].as_str().unwrap())
+        .collect();
+    assert_eq!(titles, ["Wifi at the cabin", "Ana", "Camping pack list"]);
+    assert_eq!(l["notes"][0]["id"], Value::Null);
+    assert_eq!(l["notes"][0]["path"], "memory/mine.md");
+    assert_eq!(l["notes"][0]["preview"], "Ask Jo.");
+    assert_eq!(l["notes"][1]["kind"], "person");
+    assert_eq!(l["notes"][1]["agent"], "claude-code");
+    assert_eq!(l["notes"][2]["source"], "run_8fa2");
+    assert_eq!(l["notes"][2]["preview"], "Two lamps, and the *blue* tent.");
+    let (_, one) = c.tool("memory.list", json!({"limit": 1}));
+    assert_eq!(one["count"], 3);
+    assert_eq!(one["notes"].as_array().unwrap().len(), 1);
+}
+
+#[test]
+fn memory_write_with_an_id_changes_the_words_and_keeps_the_rest() {
+    let (_d, s) = store();
+    let f = s.root.join("memory/Trip Notes.md");
+    std::fs::write(
+        &f,
+        "---\ntitle: Pack list\nkind: preference\ntags:\n  - camping\n  - gear\nagent: planloop\nsource: run_8fa2\ncreated: 2026-01-02T10:00:00-08:00\nupdated: 2026-01-02T10:00:00-08:00\nmine: keep me\nid: mem_01JF8QAAAAAAAAAAAAAAAAAAAA\nschema: 1\n---\nTwo lamps.\n",
+    )
+    .unwrap();
+    let mut c = Client::spawn(&s.root, &[]);
+    c.init("2025-06-18");
+    let id = "mem_01JF8QAAAAAAAAAAAAAAAAAAAA";
+    let (_, r) = c.tool("memory.read", json!({"id": id}));
+    let hash = r["hash"].clone();
+    let write = |more: Value| {
+        let mut a = json!({"id": id, "title": "Pack list", "body": "One lamp.", "source": "user"});
+        for (k, v) in more.as_object().unwrap() {
+            a[k] = v.clone();
+        }
+        a
+    };
+    // never without saying so, never over newer words, never a key
+    let (err, e) = c.tool("memory.write", write(json!({})));
+    assert!(err);
+    assert_eq!(e["error"], "exists");
+    let (err, e) = c.tool(
+        "memory.write",
+        write(json!({"overwrite": true, "expected_hash": "old"})),
+    );
+    assert!(err);
+    assert_eq!(e["error"], "conflict");
+    let tok = ["gh", "p_", "abcdefghijklmnopqrstuvwxyz0123456789"].concat();
+    let (err, e) = c.tool(
+        "memory.write",
+        write(json!({"overwrite": true, "body": tok})),
+    );
+    assert!(err);
+    assert_eq!(e["error"], "secret_refused");
+    let (err, e) = c.tool(
+        "memory.write",
+        write(json!({"overwrite": true, "id": "../AGENTS.md"})),
+    );
+    assert!(err);
+    assert_eq!(e["error"], "invalid_path");
+
+    let (err, w) = c.tool(
+        "memory.write",
+        write(json!({"overwrite": true, "expected_hash": hash})),
+    );
+    assert!(!err, "{w}");
+    assert_eq!(w["path"], "memory/Trip Notes.md");
+    assert_eq!(w["id"], id);
+    let (_, r) = c.tool("memory.read", json!({"id": id}));
+    assert_eq!(r["body"], "One lamp.\n");
+    let fm = &r["front_matter"];
+    assert_eq!(fm["tags"], json!(["camping", "gear"]));
+    assert_eq!(fm["agent"], "planloop");
+    assert_eq!(fm["source"], "run_8fa2");
+    assert_eq!(fm["last_source"], "user");
+    assert_eq!(fm["mine"], "keep me");
+    assert_eq!(fm["created"], "2026-01-02T10:00:00-08:00");
+    assert_ne!(fm["updated"], "2026-01-02T10:00:00-08:00");
+
+    // a note written by hand is changed where it is, and gets the front matter it lacked
+    let hand = s.root.join("memory/By Hand.md");
+    std::fs::write(&hand, "The old words.\n").unwrap();
+    let (err, w) = c.tool(
+        "memory.write",
+        json!({"id": "memory/By Hand.md", "title": "By Hand", "body": "The new words.", "source": "user", "overwrite": true}),
+    );
+    assert!(!err, "{w}");
+    assert_eq!(w["path"], "memory/By Hand.md");
+    let (_, r) = c.tool("memory.read", json!({"id": w["id"]}));
+    assert_eq!(r["body"], "The new words.\n");
+    assert_eq!(r["front_matter"]["source"], "user");
+    assert_eq!(r["front_matter"]["agent"], Value::Null);
 }
 
 #[test]
