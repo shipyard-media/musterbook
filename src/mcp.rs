@@ -66,7 +66,7 @@ fn tool_defs() -> Value {
          "source":{"type":"string"},
          "expected_hash":{"type":"string"}},
         "required":["text"],"additionalProperties":false}},
-      {"name":"memory.list","title":"List notes","description":"List the notes in memory/, newest first: id, path, title, kind, agent, source, repo, created, updated and how each begins. For showing someone everything that is kept. To find something, use memory.search.",
+      {"name":"memory.list","title":"List notes","description":"List the notes in memory/, newest first: id, path, title, kind, agent, source, repo, created, updated and how each begins. Call it when the user asks what you remember or know about them. To find something, use memory.search.",
        "annotations": ro,
        "inputSchema":{"type":"object","properties":{
          "limit":{"type":"integer","minimum":1,"maximum":5000,"default":100}},
